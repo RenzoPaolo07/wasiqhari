@@ -111,15 +111,17 @@
             <div class="team-grid">
                 <div class="team-card" data-aos="flip-left">
                     <div class="team-image">
-                        <img src="https://media.licdn.com/dms/image/v2/D4E03AQEsCx9Rvk1JFg/profile-displayphoto-shrink_200_200/B4EZQ56Bf6GwAY-/0/1736138299749?e=2147483647&v=beta&t=DboA7RV8Nt_guE2jn0yNKGOGwCO3HI1jsyU4QM92XZw" alt="Renzo Costa">
+                        <img src="https://i.postimg.cc/k4X4JCL7/240x288.jpg" alt="Renzo Costa">
                     </div>
                     <div class="team-info">
                         <h4>Renzo Costa</h4>
                         <p class="team-role">Ing. de Sistemas</p>
                         <p class="team-bio">Especialista en desarrollo backend y arquitectura de software - Especialista en IA y análisis de datos</p>
                         <div class="team-social">
-                            <a href="#"><i class="fab fa-linkedin"></i></a>
-                            <a href="#"><i class="fab fa-github"></i></a>
+                            <a href="https://www.linkedin.com/in/renzo-paolo-costa-paucarmayta-5072301ba" target="_blank"><i class="fab fa-linkedin"></i></a>
+                            <a href="#" target="_blank"><i class="fab fa-github"></i></a>
+                            <a href="https://www.facebook.com/renzocosta.costapaucarmayta" target="_blank"><i class="fab fa-facebook"></i></a>
+                            <a href="https://ctivitae.concytec.gob.pe/appDirectorioCTI/VerDatosInvestigador.do?id_investigador=488356" target="_blank"><i class="fab fa-orcid"></i></a>
                         </div>
                     </div>
                 </div>
@@ -133,23 +135,27 @@
                         <p class="team-role">Ing. de Sistemas</p>
                         <p class="team-bio">Experto en bases de datos y seguridad informática</p>
                         <div class="team-social">
-                            <a href="#"><i class="fab fa-linkedin"></i></a>
-                            <a href="#"><i class="fab fa-github"></i></a>
+                            <a href="https://www.linkedin.com/in/brian-villavicencio-calvo-99906636a/" target="_blank"><i class="fab fa-linkedin"></i></a>
+                            <a href="#" target="_blank"><i class="fab fa-github"></i></a>
+                            <a href="https://www.facebook.com/brian.villavicenciocalvo.3" target="_blank"><i class="fab fa-facebook"></i></a>
+                            <a href="https://ctivitae.concytec.gob.pe/appDirectorioCTI/VerDatosInvestigador.do?id_investigador=488361" target="_blank"><i class="fab fa-orcid"></i></a>
                         </div>
                     </div>
                 </div>
                 
                 <div class="team-card" data-aos="flip-left" data-aos-delay="200">
                     <div class="team-image">
-                        <img src="https://i.postimg.cc/g2h6VLnK/Whats-App-Image-2025-11-22-at-9-38-38-PM.jpg" alt="Mikaela Mendoza">
+                        <img src="https://i.postimg.cc/HLmnNX2x/Whats-App-Image-2026-07-13-at-10-45-13-PM.jpg" alt="Shara Trinidad">
                     </div>
                     <div class="team-info">
-                        <h4>Mikaela Mendoza</h4>
+                        <h4>Shara Trinidad</h4>
                         <p class="team-role">Ing. de Sistemas</p>
                         <p class="team-bio">Desarrolladora frontend y diseñadora UX/UI</p>
                         <div class="team-social">
-                            <a href="#"><i class="fab fa-linkedin"></i></a>
-                            <a href="#"><i class="fab fa-github"></i></a>
+                            <a href="https://www.linkedin.com/in/shara-betzabeht-trinidad-marroquin-74511a175/" target="_blank"><i class="fab fa-linkedin"></i></a>
+                            <a href="#" target="_blank"><i class="fab fa-github"></i></a>
+                            <a href="https://www.facebook.com/luv.sharx" target="_blank"><i class="fab fa-facebook"></i></a>
+                            <a href="https://ctivitae.concytec.gob.pe/appDirectorioCTI/VerDatosInvestigador.do?id_investigador=490332" target="_blank"><i class="fab fa-orcid"></i></a>
                         </div>
                     </div>
                 </div>
