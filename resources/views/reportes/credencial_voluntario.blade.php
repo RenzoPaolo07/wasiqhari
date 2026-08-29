@@ -1,78 +1,171 @@
+{{-- resources/views/reportes/credencial_voluntario.blade.php --}}
+
 <!DOCTYPE html>
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <title>Credencial - {{ $voluntario->user->name }}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Credencial - {{ $voluntario->user->name ?? 'Voluntario' }}</title>
     <style>
-        /* Mismos estilos que el anterior pero cambiando el color principal */
-        body { font-family: 'Arial', sans-serif; background-color: #f0f0f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
-        .credencial-container {
-            width: 350px; height: 550px; background: #fff; border-radius: 15px;
-            box-shadow: 0 10px 25px rgba(0,0,0,0.2); overflow: hidden; position: relative;
-            text-align: center; border: 1px solid #ddd;
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: #f0f2f5;
+        }
+        .credencial {
+            max-width: 400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            overflow: hidden;
+            border: 2px solid #27ae60;
         }
         .header {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); /* Azul/Morado para voluntarios */
-            height: 120px; color: white; display: flex; align-items: center;
-            justify-content: center; flex-direction: column;
+            background: linear-gradient(135deg, #27ae60, #2ecc71);
+            color: white;
+            padding: 20px;
+            text-align: center;
         }
-        .header h2 { margin: 0; font-size: 24px; letter-spacing: 1px; }
-        .header span { font-size: 12px; opacity: 0.9; text-transform: uppercase; letter-spacing: 2px; }
-        
-        .photo-container {
-            width: 120px; height: 120px; background: #fff; border-radius: 50%;
-            margin: -60px auto 15px; border: 5px solid #fff;
-            box-shadow: 0 5px 15px rgba(0,0,0,0.1); overflow: hidden;
-            display: flex; align-items: center; justify-content: center;
+        .header h1 {
+            margin: 0;
+            font-size: 24px;
+            letter-spacing: 2px;
         }
-        .photo-container img { width: 100%; height: 100%; object-fit: cover; }
-        .photo-placeholder { font-size: 50px; color: #ccc; }
-
-        .info h1 { margin: 0; color: #2c3e50; font-size: 20px; padding: 0 15px;}
-        .info p { margin: 5px 0; color: #7f8c8d; font-size: 14px; }
-        .role-badge {
-            background: #eaf3ff; color: #3498db; padding: 5px 15px;
-            border-radius: 20px; font-weight: bold; font-size: 12px;
-            text-transform: uppercase; display: inline-block; margin: 10px 0;
+        .header .subtitle {
+            font-size: 12px;
+            opacity: 0.8;
+            margin-top: 5px;
         }
-        .qr-code { margin: 20px auto; border: 2px solid #f0f0f0; padding: 5px; border-radius: 10px; display: inline-block; }
-        .footer { position: absolute; bottom: 0; width: 100%; background: #f8f9fa; padding: 15px 0; font-size: 11px; color: #95a5a6; border-top: 1px solid #eee; }
-        .btn-print { margin-bottom: 20px; padding: 10px 20px; background: #2c3e50; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; }
-        @media print { .btn-print { display: none; } body { background: white; } .credencial-container { box-shadow: none; border: 1px solid #000; } }
+        .body {
+            padding: 20px;
+            text-align: center;
+        }
+        .avatar {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            background: #27ae60;
+            margin: 0 auto 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 48px;
+            color: white;
+            border: 4px solid #1a6d3b;
+        }
+        .info {
+            text-align: left;
+            margin: 15px 0;
+        }
+        .info-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 0;
+            border-bottom: 1px solid #eee;
+        }
+        .info-item .label {
+            font-weight: bold;
+            color: #555;
+            font-size: 12px;
+        }
+        .info-item .value {
+            color: #2c3e50;
+            font-size: 14px;
+        }
+        .badge-estado {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+        .badge-estado.activo { background: #27ae60; color: white; }
+        .badge-estado.inactivo { background: #e74c3c; color: white; }
+        .badge-estado.pendiente { background: #f39c12; color: white; }
+        .footer {
+            background: #27ae60;
+            color: white;
+            padding: 15px;
+            text-align: center;
+            font-size: 11px;
+        }
+        .footer .wasiqhari {
+            font-size: 16px;
+            font-weight: bold;
+        }
+        @media print {
+            body { background: white; padding: 0; }
+            .credencial { box-shadow: none; border: 1px solid #ddd; }
+        }
     </style>
 </head>
 <body>
-    <button onclick="window.print()" class="btn-print">🖨️ Imprimir Credencial</button>
-
-    <div class="credencial-container">
+    <div class="credencial">
         <div class="header">
-            <h2>WasiQhari</h2>
-            <span>Red de Voluntarios</span>
+            <h1>WASI QHARI</h1>
+            <div class="subtitle">"Voluntario - Solidaridad en Acción"</div>
         </div>
         
-        <div class="photo-container">
-            @if($voluntario->user->avatar)
-                <img src="{{ asset('storage/' . $voluntario->user->avatar) }}" alt="Foto">
-            @else
-                <div class="photo-placeholder">👤</div>
-            @endif
+        <div class="body">
+            <div class="avatar">
+                {{ strtoupper(substr($voluntario->user->name ?? 'V', 0, 1)) }}
+            </div>
+            
+            <h2>{{ $voluntario->user->name ?? 'Voluntario' }}</h2>
+            
+            <div class="info">
+                <div class="info-item">
+                    <span class="label">Email</span>
+                    <span class="value">{{ $voluntario->user->email ?? 'No registrado' }}</span>
+                </div>
+                <div class="info-item">
+                    <span class="label">Teléfono</span>
+                    <span class="value">{{ $voluntario->telefono ?? 'No registrado' }}</span>
+                </div>
+                <div class="info-item">
+                    <span class="label">Distrito</span>
+                    <span class="value">{{ ucfirst($voluntario->user->distrito ?? 'No registrado') }}</span>
+                </div>
+                <div class="info-item">
+                    <span class="label">Estado</span>
+                    <span class="value">
+                        <span class="badge-estado {{ strtolower($voluntario->estado ?? 'activo') }}">
+                            {{ $voluntario->estado ?? 'Activo' }}
+                        </span>
+                    </span>
+                </div>
+                <div class="info-item">
+                    <span class="label">Disponibilidad</span>
+                    <span class="value">{{ $voluntario->disponibilidad ?? 'Flexible' }}</span>
+                </div>
+                <div class="info-item">
+                    <span class="label">Fecha Registro</span>
+                    <span class="value">{{ $voluntario->fecha_registro ? $voluntario->fecha_registro->format('d/m/Y') : 'No registrada' }}</span>
+                </div>
+            </div>
         </div>
-
-        <div class="info">
-            <h1>{{ $voluntario->user->name }}</h1>
-            <p>{{ $voluntario->user->email }}</p>
-            <span class="role-badge">Voluntario Oficial</span>
-            <p><strong>Estado:</strong> {{ $voluntario->estado }}</p>
-        </div>
-
-        <div class="qr-code">
-            <img src="{{ $qrCode }}" alt="QR Code" width="100">
-        </div>
-
+        
         <div class="footer">
-            Certificado como miembro activo de WasiQhari.<br>
-            ID: {{ str_pad($voluntario->id, 6, '0', STR_PAD_LEFT) }}
+            <div class="wasiqhari">🌟 WasiQhari 🌟</div>
+            <div style="margin-top: 5px; font-size: 10px; opacity: 0.7;">
+                <i class="fas fa-hands-helping" style="color: #f1c40f;"></i> 
+                Gracias por tu servicio voluntario
+            </div>
+            <div style="margin-top: 5px; font-size: 9px; opacity: 0.5;">
+                {{ now()->format('d/m/Y H:i') }}
+            </div>
         </div>
+    </div>
+    
+    <div style="text-align: center; margin-top: 20px;">
+        <button onclick="window.print()" style="padding: 10px 30px; background: #27ae60; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 14px;">
+            🖨️ Imprimir Credencial
+        </button>
+        <button onclick="window.close()" style="padding: 10px 30px; background: #95a5a6; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 14px; margin-left: 10px;">
+            ✖ Cerrar
+        </button>
     </div>
 </body>
 </html>

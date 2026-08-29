@@ -7,7 +7,7 @@
     <div class="dashboard-header">
         <div class="header-content">
             <h1>Dashboard Principal</h1>
-            <p>Bienvenido, {{ Auth::user()->name }}</p>
+            <p>Bienvenido, {{ auth()->user()->name }}</p>
         </div>
         <div class="header-actions">
             <button class="btn btn-primary" onclick="iniciarAyuda()">

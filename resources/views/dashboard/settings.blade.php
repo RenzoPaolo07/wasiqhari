@@ -19,12 +19,12 @@
                 <form class="settings-form">
                     <div class="form-group">
                         <label for="user_name">Nombre Completo</label>
-                        <input type="text" id="user_name" value="{{ Auth::user()->name }}" class="form-control">
+                        <input type="text" id="user_name" value="{{ auth()->user()->name }}" class="form-control">
                     </div>
                     
                     <div class="form-group">
                         <label for="user_email">Correo Electrónico</label>
-                        <input type="email" id="user_email" value="{{ Auth::user()->email }}" class="form-control">
+                        <input type="email" id="user_email" value="{{ auth()->user()->email }}" class="form-control">
                     </div>
                     
                     <div class="form-group">
@@ -255,11 +255,11 @@
                     </div>
                     <div class="info-item">
                         <strong>Miembro desde:</strong>
-                        <span>{{ Auth::user()->created_at->format('d/m/Y') }}</span>
+                        <span>{{ auth()->user()->created_at->format('d/m/Y') }}</span>
                     </div>
                     <div class="info-item">
                         <strong>Rol:</strong>
-                        <span class="text-capitalize">{{ Auth::user()->role }}</span>
+                        <span class="text-capitalize">{{ auth()->user()->role }}</span>
                     </div>
                     <div class="info-item">
                         <strong>Último acceso:</strong>

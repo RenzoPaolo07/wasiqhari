@@ -94,7 +94,7 @@
             <div class="sidebar-footer">
                 <a href="{{ route('profile') }}" class="nav-link profile-link">
                     <i class="fas fa-user"></i>
-                    <span>{{ Auth::user()->name }}</span>
+                    <span>{{ auth()->user()->name }}</span>
                 </a>
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf

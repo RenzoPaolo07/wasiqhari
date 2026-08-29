@@ -35,14 +35,14 @@
                     <div class="avatar-container">
                         <form id="avatarForm" action="{{ route('profile.update') }}" method="POST" enctype="multipart/form-data">
                             @csrf
-                            <input type="hidden" name="name" value="{{ Auth::user()->name }}">
-                            <input type="hidden" name="email" value="{{ Auth::user()->email }}">
+                            <input type="hidden" name="name" value="{{ auth()->user()->name }}">
+                            <input type="hidden" name="email" value="{{ auth()->user()->email }}">
                             
-                            @if(Auth::user()->avatar)
-                                <img src="{{ asset('storage/' . Auth::user()->avatar) }}" alt="Avatar" class="user-avatar-img">
+                            @if(auth()->user()->avatar)
+                                <img src="{{ asset('storage/' . auth()->user()->avatar) }}" alt="Avatar" class="user-avatar-img">
                             @else
                                 <div class="user-avatar-placeholder">
-                                    <span>{{ substr(Auth::user()->name, 0, 1) }}</span>
+                                    <span>{{ substr(auth()->user()->name, 0, 1) }}</span>
                                 </div>
                             @endif
                             
@@ -53,17 +53,17 @@
                         </form>
                     </div>
 
-                    <h2 class="user-name">{{ Auth::user()->name }}</h2>
-                    <p class="user-email">{{ Auth::user()->email }}</p>
-                    <span class="badge badge-role">{{ ucfirst(Auth::user()->role) }}</span>
+                    <h2 class="user-name">{{ auth()->user()->name }}</h2>
+                    <p class="user-email">{{ auth()->user()->email }}</p>
+                    <span class="badge badge-role">{{ ucfirst(auth()->user()->role) }}</span>
                     
                     <div class="user-stats">
                         <div class="stat-box">
-                            <strong>{{ Auth::user()->created_at->format('d/m/Y') }}</strong>
+                            <strong>{{ auth()->user()->created_at->format('d/m/Y') }}</strong>
                             <span>Miembro desde</span>
                         </div>
                     </div>
-                    @if(Auth::user()->role == 'voluntario')
+                    @if(auth()->user()->role == 'voluntario')
                         <div class="gamification-box" style="margin-top: 20px; text-align: left;">
                             <div style="display:flex; justify-content:space-between; font-size:0.85rem; margin-bottom:5px;">
                                 <strong>Nivel: {{ $nivel }}</strong>
@@ -116,15 +116,15 @@
                         <div class="form-grid">
                             <div class="form-group">
                                 <label>Nombre Completo</label>
-                                <input type="text" name="name" value="{{ Auth::user()->name }}" class="form-control" required>
+                                <input type="text" name="name" value="{{ auth()->user()->name }}" class="form-control" required>
                             </div>
                             <div class="form-group">
                                 <label>Correo Electrónico</label>
-                                <input type="email" name="email" value="{{ Auth::user()->email }}" class="form-control" required>
+                                <input type="email" name="email" value="{{ auth()->user()->email }}" class="form-control" required>
                             </div>
                         </div>
 
-                        @if(Auth::user()->role == 'voluntario')
+                        @if(auth()->user()->role == 'voluntario')
                             <hr class="separator">
                             <h4 class="section-title">Perfil de Voluntario</h4>
                             

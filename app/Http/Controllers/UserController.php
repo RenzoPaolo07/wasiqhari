@@ -1,102 +1,130 @@
 <?php
+// app/Http/Controllers/UserController.php
 
 namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Models\Voluntario;
-use App\Models\Visita; // ¡Importante! Agregamos el modelo Visita
+use App\Models\Visita;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\Mail; // <--- IMPORTANTE
-use App\Mail\BienvenidaVoluntario;   // <--- IMPORTANTE
 
 class UserController extends Controller
 {
+    // Mostrar formulario de login
     public function login()
     {
         return view('user.login', ['title' => 'Iniciar Sesión', 'page' => 'login']);
     }
-    
+
+    // Mostrar formulario de registro
     public function register()
     {
         return view('user.register', ['title' => 'Registrarse', 'page' => 'register']);
     }
-    
-    public function authenticate(Request $request)
-    {
-        $credentials = $request->validate([
-            'email' => 'required|email',
-            'password' => 'required'
-        ]);
 
-        if (Auth::attempt($credentials)) {
-            $request->session()->regenerate();
-            return redirect()->intended('/dashboard');
-        }
-
-        return back()->withErrors(['email' => 'Las credenciales no coinciden.']);
-    }
-
+    // Procesar registro
     public function store(Request $request)
     {
-        // 1. VALIDACIÓN
         $validator = Validator::make($request->all(), [
-            'name' => 'required|string|max:255',
-            'email' => 'required|email|unique:users,email',
-            'password' => 'required|min:6|confirmed',
-            // Aceptamos cualquier string en 'role' para no romper la validación, 
-            // pero luego lo filtraremos abajo
-            'role' => 'required|string', 
-            'phone' => 'nullable|string|max:20',
-            'terms' => 'required'
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'string', 'email', 'max:255', 'unique:users'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'role' => ['required', 'string', 'in:voluntario,familiar,organizacion'],
+            'phone' => ['nullable', 'string', 'max:20'],
+            'terms' => ['required', 'accepted'],
+        ], [
+            'role.required' => 'Por favor selecciona cómo quieres participar.',
+            'role.in' => 'Rol no válido.',
+            'terms.required' => 'Debes aceptar los términos y condiciones.',
+            'terms.accepted' => 'Debes aceptar los términos y condiciones para registrarte.',
         ]);
 
         if ($validator->fails()) {
-            return redirect()->route('register')->withErrors($validator)->withInput();
+            return redirect()->back()
+                ->withErrors($validator)
+                ->withInput();
         }
 
-        // 2. FILTRO DE SEGURIDAD (¡NUEVO!)
-        // Solo permitimos estos roles públicos. Cualquier otro se convierte en "voluntario".
-        $rolSeguro = 'voluntario';
-        if (in_array($request->role, ['voluntario', 'familiar'])) {
-            $rolSeguro = $request->role;
-        }
-        // Si alguien manda "role" => "medico" o "admin", el sistema lo ignorará y pondrá "voluntario".
+        // Mapear roles públicos a roles del sistema
+        $roleMap = [
+            'voluntario' => User::ROLES['VOLUNTARIO'],
+            'familiar' => User::ROLES['USUARIO'],
+            'organizacion' => User::ROLES['RESPONSABLE_CIAN'],
+        ];
 
-        // 3. CREACIÓN DEL USUARIO
+        // Crear usuario
         $user = User::create([
             'name' => $request->name,
             'email' => $request->email,
             'password' => Hash::make($request->password),
-            'role' => $rolSeguro // <--- Usamos la variable filtrada
+            'role' => $roleMap[$request->role] ?? User::ROLES['USUARIO'],
+            'telefono' => $request->phone,
         ]);
 
+        // Si es voluntario, crear registro en tabla voluntarios
         if ($request->role === 'voluntario') {
             Voluntario::create([
                 'user_id' => $user->id,
                 'telefono' => $request->phone,
                 'estado' => 'Activo',
-                'disponibilidad' => 'Flexible', 
+                'disponibilidad' => 'Flexible',
                 'fecha_registro' => now()
             ]);
         }
 
-        // --- ENVÍO DE CORREO DE BIENVENIDA ---
-        try {
-            //Mail::to($user->email)->send(new BienvenidaVoluntario($user));
-        } catch (\Exception $e) {
-            // Si falla el correo, no detenemos el registro, solo lo logueamos
-            \Log::error('Error enviando correo bienvenida: ' . $e->getMessage());
-        }
-        // -------------------------------------
-
+        // Autenticar usuario
         Auth::login($user);
-        return redirect()->route('dashboard')->with('success', '¡Bienvenido a WasiQhari!');
+
+        // Redirigir según rol
+        return $this->redirectBasedOnRole($user);
     }
-    
+
+    // Procesar login
+    public function authenticate(Request $request)
+    {
+        $credentials = $request->validate([
+            'email' => ['required', 'email'],
+            'password' => ['required'],
+        ]);
+
+        if (Auth::attempt($credentials)) {
+            $request->session()->regenerate();
+            
+            $user = Auth::user();
+            
+            // Redirigir según rol
+            return $this->redirectBasedOnRole($user);
+        }
+
+        return back()->withErrors([
+            'email' => 'Las credenciales no coinciden con nuestros registros.',
+        ])->onlyInput('email');
+    }
+
+    // Redirigir según el rol del usuario
+    private function redirectBasedOnRole($user)
+    {
+        $roleRoutes = [
+            'super_admin' => ['route' => 'dashboard', 'message' => 'Bienvenido Super Administrador'],
+            'admin_gore' => ['route' => 'dashboard', 'message' => 'Bienvenido Administrador GORE'],
+            'admin_hospital' => ['route' => 'dashboard', 'message' => 'Bienvenido Administrador Hospital'],
+            'medico' => ['route' => 'dashboard', 'message' => 'Bienvenido Médico/Geriatra'],
+            'trabajadora_social' => ['route' => 'dashboard', 'message' => 'Bienvenida Trabajadora Social'],
+            'responsable_cian' => ['route' => 'dashboard', 'message' => 'Bienvenido Responsable CIAN'],
+            'voluntario' => ['route' => 'dashboard', 'message' => 'Bienvenido Voluntario'],
+            'usuario' => ['route' => 'dashboard', 'message' => 'Bienvenido a WasiQhari'],
+        ];
+
+        $redirect = $roleRoutes[$user->role] ?? ['route' => 'dashboard', 'message' => 'Bienvenido a WasiQhari'];
+        
+        return redirect()->route($redirect['route'])->with('success', $redirect['message']);
+    }
+
+    // Cerrar sesión
     public function logout(Request $request)
     {
         Auth::logout();
@@ -104,13 +132,14 @@ class UserController extends Controller
         $request->session()->regenerateToken();
         return redirect('/');
     }
-    
+
+    // Perfil de usuario
     public function profile()
     {
         $user = Auth::user();
         $voluntario = null;
         
-        // Variables de Gamificación (Valores por defecto)
+        // Variables de Gamificación
         $nivel = 'Novato';
         $puntos = 0;
         $proxNivel = 50;
@@ -119,14 +148,12 @@ class UserController extends Controller
             $voluntario = Voluntario::where('user_id', $user->id)->first();
             
             if ($voluntario) {
-                // Calcular puntos: 10 puntos por cada visita realizada
                 $visitasCount = Visita::where('voluntario_id', $voluntario->id)->count();
                 $puntos = $visitasCount * 10;
                 
-                // Lógica de Niveles
                 if ($puntos >= 200) {
                     $nivel = 'Leyenda';
-                    $proxNivel = 500; // Meta final
+                    $proxNivel = 500;
                 } elseif ($puntos >= 100) {
                     $nivel = 'Experto';
                     $proxNivel = 200;
@@ -140,36 +167,30 @@ class UserController extends Controller
             }
         }
 
-        $data = [
-            'title' => 'Mi Perfil - WasiQhari',
-            'page' => 'profile',
-            'user' => $user,
-            'voluntario' => $voluntario,
-            'nivel' => $nivel,        // <--- ¡Ahora sí enviamos estas variables!
-            'puntos' => $puntos,      // <---
-            'proxNivel' => $proxNivel // <---
-        ];
-        
-        return view('user.profile', $data);
+        return view('user.profile', compact('user', 'voluntario', 'nivel', 'puntos', 'proxNivel'));
     }
 
+    // Actualizar perfil
     public function updateProfile(Request $request)
     {
         $user = Auth::user();
 
         $validator = Validator::make($request->all(), [
-            'name' => 'required|string|max:255',
-            'email' => 'required|email|unique:users,email,' . $user->id,
-            'avatar' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
-            'current_password' => 'nullable|required_with:new_password',
-            'new_password' => 'nullable|min:6|confirmed',
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'unique:users,email,' . $user->id],
+            'telefono' => ['nullable', 'string', 'max:20'],
+            'distrito' => ['nullable', 'string', 'max:255'],
+            'direccion' => ['nullable', 'string', 'max:255'],
+            'avatar' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif', 'max:2048'],
         ]);
 
         if ($validator->fails()) {
-            return redirect()->route('profile')->withErrors($validator)->withInput();
+            return redirect()->back()
+                ->withErrors($validator)
+                ->withInput();
         }
 
-        // 1. Actualizar Avatar
+        // Actualizar avatar si se sube
         if ($request->hasFile('avatar')) {
             if ($user->avatar) {
                 Storage::disk('public')->delete($user->avatar);
@@ -178,36 +199,75 @@ class UserController extends Controller
             $user->avatar = $path;
         }
 
-        // 2. Actualizar Datos Básicos
-        $user->name = $request->name;
-        $user->email = $request->email;
+        $user->update([
+            'name' => $request->name,
+            'email' => $request->email,
+            'telefono' => $request->telefono,
+            'distrito' => $request->distrito,
+            'direccion' => $request->direccion,
+        ]);
 
-        // 3. Actualizar Contraseña
-        if ($request->filled('current_password') && $request->filled('new_password')) {
-            if (!Hash::check($request->current_password, $user->password)) {
-                return back()->withErrors(['current_password' => 'La contraseña actual es incorrecta.']);
-            }
-            $user->password = Hash::make($request->new_password);
+        return redirect()->back()
+            ->with('success', 'Perfil actualizado exitosamente.');
+    }
+
+    // Listar usuarios (solo para admins)
+    public function index()
+    {
+        $users = User::all();
+        return view('admin.users.index', compact('users'));
+    }
+
+    // Editar usuario (solo para admins)
+    public function edit($id)
+    {
+        $user = User::findOrFail($id);
+        return view('admin.users.edit', compact('user'));
+    }
+
+    // Actualizar usuario (solo para admins)
+    public function update(Request $request, $id)
+    {
+        $user = User::findOrFail($id);
+        
+        $validator = Validator::make($request->all(), [
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'unique:users,email,' . $id],
+            'role' => ['required', 'string', 'in:' . implode(',', array_keys(User::ROLES))],
+            'distrito' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        if ($validator->fails()) {
+            return redirect()->back()
+                ->withErrors($validator)
+                ->withInput();
         }
 
-        $user->save();
+        $user->update([
+            'name' => $request->name,
+            'email' => $request->email,
+            'role' => $request->role,
+            'distrito' => $request->distrito,
+        ]);
 
-        // 4. Actualizar Datos de Voluntario (SOLO SI SE ENVIARON)
-        if ($user->role === 'voluntario' && $request->has('disponibilidad')) {
-            $voluntario = Voluntario::where('user_id', $user->id)->first();
-            if ($voluntario) {
-                $voluntario->update([
-                    'telefono' => $request->telefono,
-                    'direccion' => $request->direccion,
-                    'distrito' => $request->distrito,
-                    'habilidades' => $request->habilidades,
-                    'disponibilidad' => $request->disponibilidad,
-                    'zona_cobertura' => $request->zona_cobertura
-                ]);
-            }
+        return redirect()->route('admin.users')
+            ->with('success', 'Usuario actualizado exitosamente.');
+    }
+
+    // Eliminar usuario (solo para admins)
+    public function destroy($id)
+    {
+        $user = User::findOrFail($id);
+        
+        // No permitir eliminar el último super admin
+        if ($user->isSuperAdmin() && User::where('role', 'super_admin')->count() <= 1) {
+            return redirect()->back()
+                ->with('error', 'No se puede eliminar el último Super Administrador.');
         }
 
-        $mensaje = $request->hasFile('avatar') ? 'Foto de perfil actualizada.' : 'Perfil actualizado correctamente.';
-        return redirect()->route('profile')->with('success', $mensaje);
+        $user->delete();
+
+        return redirect()->route('admin.users')
+            ->with('success', 'Usuario eliminado exitosamente.');
     }
 }

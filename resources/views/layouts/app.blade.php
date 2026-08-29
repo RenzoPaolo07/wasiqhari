@@ -99,7 +99,7 @@
                             <div class="user-avatar">
                                 <i class="fas fa-user"></i>
                             </div>
-                            <span class="user-name">{{ Auth::user()->name }}</span>
+                            <span class="user-name">{{ auth()->user()->name }}</span>
                             <i class="fas fa-chevron-down"></i>
                             
                             <div class="user-dropdown" id="userDropdown">
@@ -108,9 +108,9 @@
                                         <i class="fas fa-user"></i>
                                     </div>
                                     <div class="user-details">
-                                        <strong>{{ Auth::user()->name }}</strong>
-                                        <span>{{ Auth::user()->email }}</span>
-                                        <small>Rol: {{ ucfirst(Auth::user()->role) }}</small>
+                                        <strong>{{ auth()->user()->name }}</strong>
+                                        <span>{{ auth()->user()->email }}</span>
+                                        <small>Rol: {{ ucfirst(auth()->user()->role) }}</small>
                                     </div>
                                 </div>
                                 <div class="dropdown-divider"></div>

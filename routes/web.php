@@ -1,4 +1,5 @@
 <?php
+// routes/web.php
 
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\UserController;
@@ -8,10 +9,9 @@ use App\Http\Controllers\ErrorController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\VgiController;
 use App\Http\Controllers\AIController;
-use App\Http\Controllers\Api\IoTController; // Nuevo Iot
+use App\Http\Controllers\Api\IoTController;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Artisan; // Importante para los comandos
+use Illuminate\Support\Facades\Artisan;
 
 // --- RUTAS PÚBLICAS ---
 Route::get('/', [HomeController::class, 'index'])->name('home');
@@ -19,10 +19,10 @@ Route::get('/about', [HomeController::class, 'about'])->name('about');
 Route::get('/services', [HomeController::class, 'services'])->name('services');
 Route::get('/contact', [HomeController::class, 'contact'])->name('contact');
 Route::post('/contact', [ContactController::class, 'submit'])->name('contact.submit');
-// NUEVO ESP32
+
+// IoT
 Route::get('/iot/paciente/{dni}', [IoTController::class, 'mostrarPaciente']);
 Route::get('/iot/paciente/{id}', [IoTController::class, 'mostrarPaciente']);
-Route::post('/alerta-iot', [IoTController::class, 'recibirAlerta']);
 Route::post('/alerta-iot', [IoTController::class, 'recibirAlerta'])->withoutMiddleware([\App\Http\Middleware\VerifyCsrfToken::class]);
 
 // --- RUTAS DE AUTENTICACIÓN ---
@@ -32,112 +32,213 @@ Route::post('/login', [UserController::class, 'authenticate']);
 Route::post('/register', [UserController::class, 'store']);
 Route::post('/logout', [UserController::class, 'logout'])->name('logout');
 
-// --- RUTAS PROTEGIDAS (DASHBOARD) ---
+// ==========================================
+// RUTAS PROTEGIDAS (TODOS LOS AUTENTICADOS)
+// ==========================================
 Route::middleware(['auth'])->group(function () {
     
-    // Dashboard & AI
+    // Dashboard principal
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
-    Route::post('/ai/chat', [AIController::class, 'chat'])->name('ai.chat.process');
-    Route::get('/dashboard/ai', [DashboardController::class, 'ai'])->name('ai');
-
-    // Notificaciones
-    Route::get('/notifications/mark-read', [DashboardController::class, 'markNotificationsRead'])->name('notifications.read');
     
     // Perfil y Configuración
     Route::get('/profile', [UserController::class, 'profile'])->name('profile');
     Route::post('/profile', [UserController::class, 'updateProfile'])->name('profile.update');
     Route::get('/dashboard/settings', [DashboardController::class, 'settings'])->name('settings');
 
-    // Auditoría
-    Route::get('/dashboard/auditoria', [DashboardController::class, 'auditoria'])->name('auditoria');
+    // IA
+    Route::post('/ai/chat', [AIController::class, 'chat'])->name('ai.chat.process');
+    Route::get('/dashboard/ai', [DashboardController::class, 'ai'])->name('ai');
 
-    // ==================================================
-    // GESTIÓN DE ADULTOS MAYORES
-    // ==================================================
-    Route::get('/dashboard/adultos', [DashboardController::class, 'adultos'])->name('adultos');
-    Route::post('/dashboard/adultos', [DashboardController::class, 'storeAdulto'])->name('adultos.store');
-    Route::get('/dashboard/adultos/{adulto}', [DashboardController::class, 'show'])->name('adultos.show'); 
-    Route::put('/dashboard/adultos/{adulto}', [DashboardController::class, 'update'])->name('adultos.update');
-    Route::delete('/dashboard/adultos/{adulto}', [DashboardController::class, 'destroy'])->name('adultos.destroy');
+    // Notificaciones
+    Route::get('/notifications/mark-read', [DashboardController::class, 'markNotificationsRead'])->name('notifications.read');
 
-    // --- HISTORIA CLÍNICA VGI ---
-    // Ver formulario
-    Route::get('/dashboard/adultos/{id}/vgi', [VgiController::class, 'show'])->name('adultos.vgi');
-    // Guardar formulario (Apunta a VgiController@store)
-    Route::post('/dashboard/adultos/{id}/vgi/store', [VgiController::class, 'store'])->name('adultos.vgi.store');
-    
-    // --- EXPEDIENTE EVOLUTIVO ---
-    Route::get('/dashboard/adultos/{adulto}/evolucion', [DashboardController::class, 'evolucionAdulto'])->name('adultos.evolucion');
+    // ==========================================
+    // RUTAS PARA ADULTOS MAYORES
+    // ==========================================
+    Route::prefix('dashboard/adultos')->group(function () {
+        // Listar adultos
+        Route::get('/', [DashboardController::class, 'adultos'])->name('adultos');
+        
+        // Ver adulto
+        Route::get('/{adulto}', [DashboardController::class, 'show'])->name('adultos.show');
+        
+        // Evolución
+        Route::get('/{adulto}/evolucion', [DashboardController::class, 'evolucionAdulto'])->name('adultos.evolucion');
+        
+        // Credencial
+        Route::get('/{adulto}/credencial', [ReporteController::class, 'credencialAdulto'])->name('adultos.credencial');
+        
+        // VGI
+        Route::get('/{id}/vgi', [VgiController::class, 'show'])->name('adultos.vgi');
+        Route::post('/{id}/vgi/store', [VgiController::class, 'store'])->name('adultos.vgi.store');
+        
+        // CRUD
+        Route::middleware(['permission:edit_adults'])->group(function () {
+            Route::get('/{adulto}/edit', [DashboardController::class, 'editAdulto'])->name('adultos.edit');
+            Route::put('/{adulto}', [DashboardController::class, 'update'])->name('adultos.update');
+            Route::post('/', [DashboardController::class, 'storeAdulto'])->name('adultos.store');
+        });
+        
+        Route::middleware(['permission:delete'])->group(function () {
+            Route::delete('/{adulto}', [DashboardController::class, 'destroy'])->name('adultos.destroy');
+        });
+    });
 
-    // --- CREDENCIALES ---
-    Route::get('/dashboard/adultos/{adulto}/credencial', [ReporteController::class, 'credencialAdulto'])->name('adultos.credencial');
+    // ==========================================
+    // RUTAS PARA VOLUNTARIOS
+    // ==========================================
+    Route::prefix('dashboard/voluntarios')->group(function () {
+        Route::get('/', [DashboardController::class, 'voluntarios'])->name('voluntarios');
+        Route::get('/{voluntario}', [DashboardController::class, 'showVoluntario'])->name('voluntarios.show');
+        Route::get('/{voluntario}/credencial', [ReporteController::class, 'credencialVoluntario'])->name('voluntarios.credencial');
+        
+        Route::middleware(['permission:manage_volunteers'])->group(function () {
+            Route::put('/{voluntario}', [DashboardController::class, 'updateVoluntario'])->name('voluntarios.update');
+            Route::delete('/{voluntario}', [DashboardController::class, 'destroyVoluntario'])->name('voluntarios.destroy');
+        });
+    });
 
+    // ==========================================
+    // RUTAS PARA VISITAS
+    // ==========================================
+    Route::prefix('dashboard/visitas')->group(function () {
+        Route::get('/', [DashboardController::class, 'visitas'])->name('visitas');
+        Route::get('/{visita}', [DashboardController::class, 'showVisita'])->name('visitas.show');
+        
+        Route::middleware(['permission:create_visits'])->group(function () {
+            Route::get('/create', [DashboardController::class, 'createVisita'])->name('visitas.create');
+            Route::post('/', [DashboardController::class, 'storeVisita'])->name('visitas.store');
+        });
+        
+        Route::middleware(['permission:edit_visits'])->group(function () {
+            Route::put('/{visita}', [DashboardController::class, 'updateVisita'])->name('visitas.update');
+        });
+        
+        Route::post('/{visita}/comentarios', [DashboardController::class, 'storeComentario'])->name('visitas.comentarios.store');
+    });
 
-    // ==================================================
-    // GESTIÓN DE VOLUNTARIOS
-    // ==================================================
-    Route::get('/dashboard/voluntarios', [DashboardController::class, 'voluntarios'])->name('voluntarios');
-    Route::get('/dashboard/voluntarios/{voluntario}', [DashboardController::class, 'showVoluntario'])->name('voluntarios.show');
-    Route::put('/dashboard/voluntarios/{voluntario}', [DashboardController::class, 'updateVoluntario'])->name('voluntarios.update');
-    Route::delete('/dashboard/voluntarios/{voluntario}', [DashboardController::class, 'destroyVoluntario'])->name('voluntarios.destroy');
-    Route::get('/dashboard/voluntarios/{voluntario}/credencial', [ReporteController::class, 'credencialVoluntario'])->name('voluntarios.credencial');
+    // ==========================================
+    // RUTAS PARA INVENTARIO
+    // ==========================================
+    Route::prefix('dashboard/inventario')->group(function () {
+        Route::get('/', [DashboardController::class, 'inventario'])->name('inventario');
+        Route::get('/{item}', [DashboardController::class, 'showInventario'])->name('inventario.show');
+        
+        Route::middleware(['permission:manage_inventory'])->group(function () {
+            Route::post('/', [DashboardController::class, 'storeInventario'])->name('inventario.store');
+            Route::put('/{item}', [DashboardController::class, 'updateInventario'])->name('inventario.update');
+            Route::delete('/{item}', [DashboardController::class, 'destroyInventario'])->name('inventario.destroy');
+        });
+    });
 
-    // ==================================================
-    // GESTIÓN DE VISITAS
-    // ==================================================
-    Route::get('/dashboard/visitas', [DashboardController::class, 'visitas'])->name('visitas');
-    Route::post('/dashboard/visitas', [DashboardController::class, 'storeVisita'])->name('visitas.store');
-    Route::get('/dashboard/visitas/{visita}', [DashboardController::class, 'showVisita'])->name('visitas.show');
-    Route::put('/dashboard/visitas/{visita}', [DashboardController::class, 'updateVisita'])->name('visitas.update');
-    Route::delete('/dashboard/visitas/{visita}', [DashboardController::class, 'destroyVisita'])->name('visitas.destroy');
-    // Comentarios en Visitas
-    Route::post('/dashboard/visitas/{visita}/comentarios', [DashboardController::class, 'storeComentario'])->name('visitas.comentarios.store');
-
-    // ==================================================
-    // GESTIÓN DE INVENTARIO
-    // ==================================================
-    Route::get('/dashboard/inventario', [DashboardController::class, 'inventario'])->name('inventario');
-    Route::post('/dashboard/inventario', [DashboardController::class, 'storeInventario'])->name('inventario.store');
-    Route::get('/dashboard/inventario/{item}', [DashboardController::class, 'showInventario'])->name('inventario.show');
-    Route::put('/dashboard/inventario/{item}', [DashboardController::class, 'updateInventario'])->name('inventario.update');
-    Route::delete('/dashboard/inventario/{item}', [DashboardController::class, 'destroyInventario'])->name('inventario.destroy');
-
-    // ==================================================
-    // CALENDARIO Y REPORTES
-    // ==================================================
+    // ==========================================
+    // REPORTES Y CALENDARIO
+    // ==========================================
+    Route::get('/dashboard/reportes', [DashboardController::class, 'reporters'])->name('reportes');
     Route::get('/dashboard/calendario', [DashboardController::class, 'calendario'])->name('calendario');
     Route::get('/api/eventos-calendario', [DashboardController::class, 'getEventosCalendario'])->name('api.calendario');
-    
-    Route::get('/dashboard/reportes', [DashboardController::class, 'reporters'])->name('reportes');
+
+    // ==========================================
+    // RUTAS DE REPORTES EXCEL
+    // ==========================================
     Route::get('/reportes/exportar/general', [ReporteController::class, 'exportarGeneralExcel'])->name('reportes.excel.general');
     Route::get('/reportes/exportar/visitas', [ReporteController::class, 'exportarVisitasExcel'])->name('reportes.excel.visitas');
     Route::get('/reportes/exportar/voluntarios', [ReporteController::class, 'exportarVoluntariosExcel'])->name('reportes.excel.voluntarios');
     Route::get('/reportes/imprimir/{tipo}', [ReporteController::class, 'imprimirReporte'])->name('reportes.imprimir');
+
+    // ==========================================
+    // RUTAS SOLO PARA SUPER_ADMIN Y ADMIN_GORE
+    // ==========================================
+    Route::middleware(['role:super_admin,admin_gore'])->prefix('admin')->group(function () {
+        Route::get('/users', [UserController::class, 'index'])->name('admin.users');
+        Route::get('/users/{user}/edit', [UserController::class, 'edit'])->name('admin.users.edit');
+        Route::put('/users/{user}', [UserController::class, 'update'])->name('admin.users.update');
+        Route::delete('/users/{user}', [UserController::class, 'destroy'])->name('admin.users.destroy');
+        Route::get('/dashboard/auditoria', [DashboardController::class, 'auditoria'])->name('auditoria');
+        Route::get('/reports/regional', [ReporteController::class, 'regional'])->name('admin.reports.regional');
+    });
+
+    // ==========================================
+    // RUTAS PARA ADMIN_HOSPITAL Y MEDICO
+    // ==========================================
+    Route::middleware(['role:admin_hospital,medico'])->prefix('hospital')->group(function () {
+        Route::get('/pacientes', [DashboardController::class, 'adultos'])->name('hospital.pacientes');
+        Route::get('/pacientes/{adulto}', [DashboardController::class, 'show'])->name('hospital.pacientes.show');
+        Route::put('/pacientes/{adulto}', [DashboardController::class, 'update'])->name('hospital.pacientes.update');
+        Route::get('/pacientes/{id}/vgi', [VgiController::class, 'show'])->name('hospital.vgi.show');
+        Route::post('/pacientes/{id}/vgi/store', [VgiController::class, 'store'])->name('hospital.vgi.store');
+        Route::get('/visitas', [DashboardController::class, 'visitas'])->name('hospital.visitas');
+        Route::get('/visitas/{visita}', [DashboardController::class, 'showVisita'])->name('hospital.visitas.show');
+    });
+
+    // ==========================================
+    // RUTAS PARA TRABAJADORA_SOCIAL
+    // ==========================================
+    Route::middleware(['role:trabajadora_social'])->prefix('social')->group(function () {
+        Route::get('/adultos', [DashboardController::class, 'adultos'])->name('social.adultos.index');
+        Route::get('/adultos/{adulto}', [DashboardController::class, 'show'])->name('social.adultos.show');
+        Route::put('/adultos/{adulto}', [DashboardController::class, 'update'])->name('social.adultos.update');
+        Route::get('/adultos/{adulto}/evolucion', [DashboardController::class, 'evolucionAdulto'])->name('social.adultos.evolucion');
+        Route::get('/adultos/{adulto}/credencial', [ReporteController::class, 'credencialAdulto'])->name('social.adultos.credencial');
+        Route::get('/visitas', [DashboardController::class, 'visitas'])->name('social.visitas.index');
+        Route::get('/visitas/create', [DashboardController::class, 'createVisita'])->name('social.visitas.create');
+        Route::post('/visitas', [DashboardController::class, 'storeVisita'])->name('social.visitas.store');
+        Route::post('/visitas/{visita}/comentarios', [DashboardController::class, 'storeComentario'])->name('social.visitas.comentarios.store');
+    });
+
+    // ==========================================
+    // RUTAS PARA RESPONSABLE_CIAN
+    // ==========================================
+    Route::middleware(['role:responsable_cian'])->prefix('cian')->group(function () {
+        Route::get('/dashboard', [DashboardController::class, 'cianDashboard'])->name('cian.dashboard');
+        Route::get('/casos', [DashboardController::class, 'adultos'])->name('cian.casos');
+        Route::get('/casos/{adulto}', [DashboardController::class, 'show'])->name('cian.casos.show');
+        Route::put('/casos/{adulto}', [DashboardController::class, 'update'])->name('cian.casos.update');
+        Route::get('/visitas', [DashboardController::class, 'visitas'])->name('cian.visitas');
+        Route::get('/visitas/create', [DashboardController::class, 'createVisita'])->name('cian.visitas.create');
+        Route::post('/visitas', [DashboardController::class, 'storeVisita'])->name('cian.visitas.store');
+    });
+
+    // ==========================================
+    // RUTAS PARA VOLUNTARIOS
+    // ==========================================
+    Route::middleware(['role:voluntario'])->prefix('voluntario')->group(function () {
+        Route::get('/dashboard', [DashboardController::class, 'voluntarioDashboard'])->name('voluntario.dashboard');
+        Route::get('/adultos', [DashboardController::class, 'adultos'])->name('voluntario.adultos.index');
+        Route::get('/adultos/{adulto}', [DashboardController::class, 'show'])->name('voluntario.adultos.show');
+        Route::get('/visitas', [DashboardController::class, 'visitas'])->name('voluntario.visitas');
+        Route::get('/visitas/{visita}', [DashboardController::class, 'showVisita'])->name('voluntario.visitas.show');
+        Route::post('/incidencias', [DashboardController::class, 'storeIncidente'])->name('voluntario.incidencias.store');
+    });
+
+    // ==========================================
+    // RUTAS PARA USUARIOS BÁSICOS
+    // ==========================================
+    Route::middleware(['role:usuario'])->prefix('usuario')->group(function () {
+        Route::get('/dashboard', [DashboardController::class, 'usuarioDashboard'])->name('usuario.dashboard');
+        Route::get('/adultos', [DashboardController::class, 'adultos'])->name('usuario.adultos.index');
+        Route::get('/adultos/{adulto}', [DashboardController::class, 'show'])->name('usuario.adultos.show');
+        Route::get('/visitas', [DashboardController::class, 'visitas'])->name('usuario.visitas');
+        Route::get('/visitas/{visita}', [DashboardController::class, 'showVisita'])->name('usuario.visitas.show');
+    });
 });
 
-// ==========================================================
-// 🛠️ RUTAS DE MANTENIMIENTO DEL SISTEMA 🛠️
-// ==========================================================
+// ==========================================
+// RUTAS DE MANTENIMIENTO
+// ==========================================
 
-// 1. RUTA PARA EJECUTAR MIGRACIONES (SOLUCIONA TU ERROR DE BASE DE DATOS)
 Route::get('/update-system', function () {
     try {
-        // Ejecutar Migraciones (Crea las columnas faltantes: sindrome_caidas, vive_con, etc)
         Artisan::call('migrate', ['--force' => true]);
         $migracion = Artisan::output();
-
-        // Limpiar Caché
         Artisan::call('optimize:clear');
         $cache = Artisan::output();
-
-        // Enlazar Storage (Para las fotos)
         try {
             Artisan::call('storage:link');
             $storage = Artisan::output();
         } catch (\Exception $e) {
             $storage = "El storage ya estaba linkeado.";
         }
-
         return "
             <div style='font-family: sans-serif; padding: 20px;'>
                 <h1 style='color: green;'>¡Sistema Actualizado con Éxito! 🚀</h1>
@@ -149,16 +250,14 @@ Route::get('/update-system', function () {
                 <h3>Caché:</h3>
                 <pre style='background: #f4f4f4; padding: 10px;'>$cache</pre>
                 <br>
-                <a href='/dashboard/adultos' style='background: #007bff; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px;'>Volver al Panel</a>
+                <a href='/dashboard' style='background: #007bff; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px;'>Volver al Panel</a>
             </div>
         ";
-
     } catch (\Exception $e) {
         return "<h1 style='color: red;'>❌ Error Crítico</h1><pre>" . $e->getMessage() . "</pre>";
     }
 });
 
-// 2. RUTA PARA ARREGLAR IMÁGENES (SI NO CARGAN)
 Route::get('/fix-storage', function () {
     $targetFolder = storage_path('app/public');
     $linkFolder = public_path('storage');
@@ -178,12 +277,12 @@ Route::get('/iot-dashboard', function () {
 Route::get('/test-iot', function() {
     return response()->json(['status' => 'ok', 'message' => 'Web route works!']);
 });
+
 Route::post('/iot-alerta', [IoTController::class, 'recibirAlerta']);
 Route::get('/iot-estado/{pacienteId}', [IoTController::class, 'obtenerEstado']);
 Route::get('/iot-test', function() {
     return response()->json(['status' => 'ok', 'message' => 'Test endpoint funciona']);
 });
-
 
 // Ruta de Fallback (Error 404)
 Route::fallback([ErrorController::class, 'notFound']);

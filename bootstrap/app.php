@@ -12,10 +12,17 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
-        // Excluir CSRF para rutas API (temporal)
+        // Excluir CSRF para rutas específicas
         $middleware->validateCsrfTokens(except: [
             'api/*',
             'iot-alerta',
+            'alerta-iot', // Agregar también esta
+        ]);
+        
+        // Registrar middlewares con alias
+        $middleware->alias([
+            'role' => \App\Http\Middleware\RoleMiddleware::class,
+            'permission' => \App\Http\Middleware\PermissionMiddleware::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

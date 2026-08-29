@@ -65,7 +65,7 @@
             <td class="label">Cuidador:</td>
             <td>{{ ($vgi->cuidador_aplica) ? 'SÍ (' . $vgi->parentesco_cuidador . ')' : 'NO' }}</td>
             <td class="label">Evaluador:</td>
-            <td>{{ Auth::user()->name ?? 'Personal de Salud' }}</td>
+            <td>{{ auth()->user()->name ?? 'Personal de Salud' }}</td>
         </tr>
     </table>
 

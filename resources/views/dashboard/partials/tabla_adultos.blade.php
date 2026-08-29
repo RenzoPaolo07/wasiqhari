@@ -60,8 +60,8 @@
                 @endif
 
                 {{-- BLOQUE DE GESTIÓN --}}
-                <a href="{{ route('adultos.credencial', $adulto->id) }}" target="_blank" class="btn-action btn-credencial" title="Credencial">
-                    <i class="fas fa-id-card"></i>
+                <a href="{{ route('adultos.credencial', $adulto->id) }}" class="btn btn-sm btn-info" target="_blank">
+                    <i class="fas fa-id-card"></i> Credencial
                 </a>
 
                 <a href="{{ route('adultos.vgi', $adulto->id) }}" class="btn-action" style="color: #e74c3c;" title="Historia Clínica VGI">
