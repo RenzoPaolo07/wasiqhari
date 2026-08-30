@@ -84,7 +84,7 @@
                             <tr id="fila-item-{{ $item->id }}">
                                 <td>
                                     <strong>{{ $item->nombre }}</strong><br>
-                                    <small class="text-muted">{{ Str::limit($item->descripcion, 30) }}</small>
+                                    <small class="text-muted">{{ str($item->descripcion)->limit(30) }}</small>
                                 </td>
                                 <td><span class="badge badge-cat">{{ $item->categoria }}</span></td>
                                 <td>
