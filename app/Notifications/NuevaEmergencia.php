@@ -27,9 +27,12 @@ class NuevaEmergencia extends Notification
     // Guardamos los datos en la base de datos
     public function toDatabase($notifiable)
     {
+        $adulto = $this->visita->adultoMayor;
+        $nombreCompleto = $adulto ? trim($adulto->nombres . ' ' . $adulto->apellidos) : 'Paciente';
+
         return [
             'titulo' => '🚨 Alerta de Emergencia',
-            'mensaje' => 'Se reportó una emergencia con ' . $this->visita->adultoMayor->nombres . ' ' . $this->visita->adultoMayor->apellidos,
+            'mensaje' => 'Se reportó una emergencia con ' . $nombreCompleto,
             'visita_id' => $this->visita->id,
             'fecha' => $this->visita->fecha_visita,
             'icon' => 'fas fa-exclamation-triangle text-danger'

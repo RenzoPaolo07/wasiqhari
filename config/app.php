@@ -1,5 +1,7 @@
 <?php
 
+use Illuminate\Support\Facades\Facade;
+
 return [
 
     /*
@@ -123,9 +125,8 @@ return [
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
     ],
 
-    'aliases' => [
-    // ...
-    'RoleHelper' => App\Helpers\RoleHelper::class,
-    ],
+    'aliases' => Facade::defaultAliases()->merge([
+        'RoleHelper' => App\Helpers\RoleHelper::class,
+    ])->toArray(),
 
 ];

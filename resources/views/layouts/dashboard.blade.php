@@ -82,10 +82,20 @@
                     <i class="fas fa-robot"></i>
                     <span>Análisis IA</span>
                 </a>
+                @if(auth()->user()->isSuperAdmin() || auth()->user()->isAdminGore())
+                <a href="{{ route('admin.users') }}" class="nav-link {{ ($page ?? '') == 'users' ? 'active' : '' }}">
+                    <i class="fas fa-users-cog"></i>
+                    <span>Usuarios</span>
+                </a>
                 <a href="{{ route('auditoria') }}" class="nav-link {{ ($page ?? '') == 'auditoria' ? 'active' : '' }}">
                     <i class="fas fa-history"></i>
                     <span>Auditoría</span>
                 </a>
+                <a href="{{ route('admin.reports.regional') }}" class="nav-link {{ ($page ?? '') == 'regional' ? 'active' : '' }}">
+                    <i class="fas fa-map-marked-alt"></i>
+                    <span>Reporte Regional</span>
+                </a>
+                @endif
                 <a href="{{ route('settings') }}" class="nav-link {{ ($page ?? '') == 'settings' ? 'active' : '' }}">
                     <i class="fas fa-cog"></i>
                     <span>Configuración</span>
@@ -161,9 +171,6 @@
         });
     </script>
     
-    @stack('scripts')
-
-    @push('scripts')
     <script src="https://js.pusher.com/7.2/pusher.min.js"></script>
     <script>
         // Sonido de alerta
@@ -234,7 +241,7 @@
         let ultimoId = 0;
         
         setInterval(() => {
-            fetch('/api/ultimas-emergencias')
+            fetch('/api/ultimas-alertas')
                 .then(res => {
                     if (!res.ok) throw new Error('Error en la respuesta');
                     return res.json();
@@ -307,6 +314,6 @@
         `;
         document.head.appendChild(style);
     </script>
-    @endpush
+    @stack('scripts')
 </body>
 </html>

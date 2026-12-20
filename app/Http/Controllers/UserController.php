@@ -233,7 +233,7 @@ class UserController extends Controller
         $validator = Validator::make($request->all(), [
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'unique:users,email,' . $id],
-            'role' => ['required', 'string', 'in:' . implode(',', array_keys(User::ROLES))],
+            'role' => ['required', 'string', 'in:' . implode(',', array_values(User::ROLES))],
             'distrito' => ['nullable', 'string', 'max:255'],
         ]);
 

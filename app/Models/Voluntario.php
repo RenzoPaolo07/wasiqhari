@@ -23,8 +23,8 @@ class Voluntario extends Model
         'fecha_registro'
     ];
 
-    protected $dates = [
-        'fecha_registro'
+    protected $casts = [
+        'fecha_registro' => 'date',
     ];
 
     /**

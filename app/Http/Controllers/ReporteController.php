@@ -214,7 +214,7 @@ class ReporteController extends Controller
                     $this->formatTipoVisita($visita->tipo_visita),
                     $this->formatEstadoEmocional($visita->estado_emocional),
                     $visita->emergencia ? 'URGENTE' : 'Normal',
-                    $visita->emergencia ? 'URGENTE' : 'Normal','No especificado',
+                    $visita->observaciones ?: 'No especificado',
                     $visita->atendido_por ?? 'Sistema',
                     $this->truncateText($visita->observaciones ?? 'Sin observaciones', 100),
                     $this->truncateText($visita->recomendaciones ?? 'Sin recomendaciones', 100),
@@ -912,7 +912,7 @@ class ReporteController extends Controller
     
     public function credencialVoluntario(Voluntario $voluntario)
     {
-        $voluntario->load(['user', 'especialidades', 'visitas' => function($query) {
+        $voluntario->load(['user', 'visitas' => function($query) {
             $query->latest()->take(5);
         }]);
         
@@ -959,6 +959,26 @@ class ReporteController extends Controller
         ];
     }
     
+    public function regional()
+    {
+        $distritos = AdultoMayor::select(
+                'distrito',
+                DB::raw('COUNT(*) as total_adultos'),
+                DB::raw("SUM(CASE WHEN nivel_riesgo = 'Alto' THEN 1 ELSE 0 END) as alto_riesgo"),
+                DB::raw("SUM(CASE WHEN nivel_riesgo = 'Medio' THEN 1 ELSE 0 END) as medio_riesgo"),
+                DB::raw("SUM(CASE WHEN nivel_riesgo = 'Bajo' THEN 1 ELSE 0 END) as bajo_riesgo")
+            )
+            ->whereNotNull('distrito')
+            ->where('distrito', '!=', '')
+            ->groupBy('distrito')
+            ->orderByDesc('total_adultos')
+            ->get();
+
+        $estadisticas = $this->obtenerEstadisticas();
+
+        return view('reportes.regional', compact('distritos', 'estadisticas'));
+    }
+
     // ============ MÉTODO PARA DESCARGAR TODOS LOS REPORTES ============
     public function descargarTodosReportes()
     {

@@ -30,11 +30,11 @@
                                 <td>
                                     <div style="display:flex; align-items:center; gap:10px;">
                                         <div style="width:30px; height:30px; background:var(--primary-color); border-radius:50%; display:flex; align-items:center; justify-content:center; color:white; font-size:0.8rem;">
-                                            {{ substr($log->user->name, 0, 1) }}
+                                            {{ substr($log->user->name ?? 'S', 0, 1) }}
                                         </div>
                                         <div>
-                                            <strong>{{ $log->user->name }}</strong><br>
-                                            <small style="color:#999;">{{ $log->user->role }}</small>
+                                            <strong>{{ $log->user->name ?? 'Sistema / IoT' }}</strong><br>
+                                            <small style="color:#999;">{{ $log->user ? $log->user->getRoleName() : 'IoT' }}</small>
                                         </div>
                                     </div>
                                 </td>

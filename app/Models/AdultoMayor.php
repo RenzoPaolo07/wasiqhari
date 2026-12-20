@@ -34,7 +34,11 @@ class AdultoMayor extends Model
         'observaciones',
         'nivel_riesgo',
         'lat',
-        'lon'
+        'lon',
+        'dispositivo_id',
+        'alertas_activas',
+        'ultima_lectura_iot',
+        'ultimo_contacto_iot',
     ];
 
     /**
@@ -47,6 +51,9 @@ class AdultoMayor extends Model
     protected $casts = [
         'fecha_registro' => 'datetime',
         'fecha_nacimiento' => 'date', // 'date' es suficiente si no guardas la hora
+        'alertas_activas' => 'boolean',
+        'ultima_lectura_iot' => 'array',
+        'ultimo_contacto_iot' => 'datetime',
     ];
 
     /**
@@ -65,6 +72,16 @@ class AdultoMayor extends Model
     public function visitas()
     {
         return $this->hasMany(Visita::class, 'adulto_id');
+    }
+
+    public function vgiEvaluaciones()
+    {
+        return $this->hasMany(VgiEvaluacion::class, 'adulto_mayor_id');
+    }
+
+    public function getCodigoAttribute()
+    {
+        return $this->dispositivo_id ?? (string) $this->id;
     }
 
     // --- El resto de tus funciones (ya estaban bien) ---

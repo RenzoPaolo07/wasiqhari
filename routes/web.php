@@ -21,8 +21,7 @@ Route::get('/contact', [HomeController::class, 'contact'])->name('contact');
 Route::post('/contact', [ContactController::class, 'submit'])->name('contact.submit');
 
 // IoT
-Route::get('/iot/paciente/{dni}', [IoTController::class, 'mostrarPaciente']);
-Route::get('/iot/paciente/{id}', [IoTController::class, 'mostrarPaciente']);
+Route::get('/iot/paciente/{id}', [IoTController::class, 'mostrarPaciente'])->name('iot.paciente');
 Route::post('/alerta-iot', [IoTController::class, 'recibirAlerta'])->withoutMiddleware([\App\Http\Middleware\VerifyCsrfToken::class]);
 
 // --- RUTAS DE AUTENTICACIÓN ---
@@ -103,15 +102,17 @@ Route::middleware(['auth'])->group(function () {
     // ==========================================
     Route::prefix('dashboard/visitas')->group(function () {
         Route::get('/', [DashboardController::class, 'visitas'])->name('visitas');
-        Route::get('/{visita}', [DashboardController::class, 'showVisita'])->name('visitas.show');
         
         Route::middleware(['permission:create_visits'])->group(function () {
             Route::get('/create', [DashboardController::class, 'createVisita'])->name('visitas.create');
             Route::post('/', [DashboardController::class, 'storeVisita'])->name('visitas.store');
         });
         
+        Route::get('/{visita}', [DashboardController::class, 'showVisita'])->name('visitas.show');
+        
         Route::middleware(['permission:edit_visits'])->group(function () {
             Route::put('/{visita}', [DashboardController::class, 'updateVisita'])->name('visitas.update');
+            Route::delete('/{visita}', [DashboardController::class, 'destroyVisita'])->name('visitas.destroy');
         });
         
         Route::post('/{visita}/comentarios', [DashboardController::class, 'storeComentario'])->name('visitas.comentarios.store');
@@ -227,47 +228,49 @@ Route::middleware(['auth'])->group(function () {
 // RUTAS DE MANTENIMIENTO
 // ==========================================
 
-Route::get('/update-system', function () {
-    try {
-        Artisan::call('migrate', ['--force' => true]);
-        $migracion = Artisan::output();
-        Artisan::call('optimize:clear');
-        $cache = Artisan::output();
+Route::middleware(['auth', 'role:super_admin,admin_gore'])->group(function () {
+    Route::get('/update-system', function () {
         try {
-            Artisan::call('storage:link');
-            $storage = Artisan::output();
+            Artisan::call('migrate', ['--force' => true]);
+            $migracion = Artisan::output();
+            Artisan::call('optimize:clear');
+            $cache = Artisan::output();
+            try {
+                Artisan::call('storage:link');
+                $storage = Artisan::output();
+            } catch (\Exception $e) {
+                $storage = "El storage ya estaba linkeado.";
+            }
+            return "
+                <div style='font-family: sans-serif; padding: 20px;'>
+                    <h1 style='color: green;'>¡Sistema Actualizado con Éxito! 🚀</h1>
+                    <p>Las columnas faltantes se han creado en la base de datos.</p>
+                    <hr>
+                    <h3>Detalle de Migraciones:</h3>
+                    <pre style='background: #f4f4f4; padding: 10px;'>$migracion</pre>
+                    <hr>
+                    <h3>Caché:</h3>
+                    <pre style='background: #f4f4f4; padding: 10px;'>$cache</pre>
+                    <br>
+                    <a href='/dashboard' style='background: #007bff; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px;'>Volver al Panel</a>
+                </div>
+            ";
         } catch (\Exception $e) {
-            $storage = "El storage ya estaba linkeado.";
+            return "<h1 style='color: red;'>❌ Error Crítico</h1><pre>" . $e->getMessage() . "</pre>";
         }
-        return "
-            <div style='font-family: sans-serif; padding: 20px;'>
-                <h1 style='color: green;'>¡Sistema Actualizado con Éxito! 🚀</h1>
-                <p>Las columnas faltantes se han creado en la base de datos.</p>
-                <hr>
-                <h3>Detalle de Migraciones:</h3>
-                <pre style='background: #f4f4f4; padding: 10px;'>$migracion</pre>
-                <hr>
-                <h3>Caché:</h3>
-                <pre style='background: #f4f4f4; padding: 10px;'>$cache</pre>
-                <br>
-                <a href='/dashboard' style='background: #007bff; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px;'>Volver al Panel</a>
-            </div>
-        ";
-    } catch (\Exception $e) {
-        return "<h1 style='color: red;'>❌ Error Crítico</h1><pre>" . $e->getMessage() . "</pre>";
-    }
-});
+    });
 
-Route::get('/fix-storage', function () {
-    $targetFolder = storage_path('app/public');
-    $linkFolder = public_path('storage');
-    if (file_exists($linkFolder)) { @unlink($linkFolder); }
-    try {
-        symlink($targetFolder, $linkFolder);
-        return '¡ÉXITO! 📸 El puente de imágenes ha sido reparado.';
-    } catch (\Exception $e) {
-        return 'ERROR: ' . $e->getMessage();
-    }
+    Route::get('/fix-storage', function () {
+        $targetFolder = storage_path('app/public');
+        $linkFolder = public_path('storage');
+        if (file_exists($linkFolder)) { @unlink($linkFolder); }
+        try {
+            symlink($targetFolder, $linkFolder);
+            return '¡ÉXITO! 📸 El puente de imágenes ha sido reparado.';
+        } catch (\Exception $e) {
+            return 'ERROR: ' . $e->getMessage();
+        }
+    });
 });
 
 Route::get('/iot-dashboard', function () {

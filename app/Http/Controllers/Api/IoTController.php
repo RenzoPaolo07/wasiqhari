@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use App\Models\AdultoMayor;
 use App\Models\ActivityLog;
 use App\Models\Visita;
+use App\Models\Voluntario;
 use App\Notifications\NuevaEmergencia;
 use Illuminate\Support\Facades\Notification;
 use App\Models\User;
@@ -15,15 +16,22 @@ use Illuminate\Support\Facades\Log; // ✅ IMPORTANTE: Agregar esta línea para 
 class IoTController extends Controller
 {
     /**
+     * Buscar paciente por DNI, dispositivo_id o ID numérico sin usar columnas inexistentes.
+     */
+    private function buscarPaciente($identificador): ?AdultoMayor
+    {
+        return AdultoMayor::where('dni', $identificador)
+            ->orWhere('dispositivo_id', $identificador)
+            ->when(is_numeric($identificador), fn($q) => $q->orWhere('id', (int) $identificador))
+            ->first();
+    }
+
+    /**
      * Obtener estado del paciente (para ESP32)
      */
     public function obtenerEstado($pacienteId)
     {
-        // Buscar por DNI (cédula) o por ID o código
-        $paciente = AdultoMayor::where('dni', $pacienteId)
-            ->orWhere('id', $pacienteId)
-            ->orWhere('codigo', $pacienteId)
-            ->first();
+        $paciente = $this->buscarPaciente($pacienteId);
 
         if (!$paciente) {
             return response()->json([
@@ -37,15 +45,15 @@ class IoTController extends Controller
             'success' => true,
             'data' => [
                 'id' => $paciente->id,
-                'paciente_id' => $paciente->codigo ?? $paciente->id,
+                'paciente_id' => $paciente->dispositivo_id ?? $paciente->id,
                 'nombres' => $paciente->nombres,
                 'apellidos' => $paciente->apellidos,
-                'nombre' => $paciente->nombre ?: $paciente->nombres . ' ' . $paciente->apellidos,
+                'nombre' => trim($paciente->nombres . ' ' . $paciente->apellidos),
                 'dni' => $paciente->dni,
                 'telefono' => $paciente->telefono,
                 'direccion' => $paciente->direccion,
                 'nivel_riesgo' => $paciente->nivel_riesgo ?? 'desconocido',
-                'alertas_activas' => $paciente->alertas_activas ?? false,
+                'alertas_activas' => (bool) ($paciente->alertas_activas ?? false),
                 'ultima_visita' => $paciente->visitas()->latest()->first()?->created_at
             ]
         ]);
@@ -81,10 +89,7 @@ class IoTController extends Controller
             Log::info('📡 Petición recibida en /alerta-iot', $datos);
 
             // Buscar el paciente
-            $paciente = AdultoMayor::where('dni', $datos['paciente_id'])
-                ->orWhere('id', $datos['paciente_id'])
-                ->orWhere('codigo', $datos['paciente_id'])
-                ->first();
+            $paciente = $this->buscarPaciente($datos['paciente_id']);
 
             if (!$paciente) {
                 return response()->json([
@@ -138,10 +143,9 @@ class IoTController extends Controller
                 }
             }
 
-            // Registrar en activity_logs
+            // Registrar en activity_logs (usando columnas reales de la tabla)
             ActivityLog::create([
                 'user_id' => null,
-                'adulto_mayor_id' => $paciente->id,
                 'accion' => $esEmergencia ? 'EMERGENCIA_IOT' : 'LECTURA_SENSOR',
                 'modulo' => 'IoT',
                 'descripcion' => json_encode([
@@ -152,28 +156,40 @@ class IoTController extends Controller
                     'tipo_alerta' => $datos['tipo_alerta'] ?? null,
                     'fuerza_g' => $datos['fuerza_g'] ?? null,
                     'fuente' => 'ESP32',
+                    'ip' => $request->ip(),
                     'timestamp' => now()->toISOString()
                 ]),
-                'ip' => $request->ip(),
-                'created_at' => now()
             ]);
 
             // Si es emergencia, notificar y crear visita
             if ($esEmergencia) {
-                // Notificar a los usuarios
-                $usuariosNotificar = User::whereIn('role', ['admin', 'voluntario', 'medico'])->get();
-                Notification::send($usuariosNotificar, new NuevaEmergencia($paciente, $motivo, $datos));
+                $voluntarioUser = Voluntario::with('user')->first()?->user ?? User::first();
+                $visita = null;
 
-                // Crear visita de emergencia
-                $visita = Visita::create([
-                    'adulto_mayor_id' => $paciente->id,
-                    'voluntario_id' => null,
-                    'tipo' => 'emergencia',
-                    'fecha_programada' => now(),
-                    'estado' => 'pendiente',
-                    'notas' => 'Emergencia IoT: ' . implode(', ', $motivo),
-                    'ubicacion' => $datos['ubicacion'] ?? $paciente->direccion
-                ]);
+                if ($voluntarioUser) {
+                    $visita = Visita::create([
+                        'adulto_id' => $paciente->id,
+                        'voluntario_id' => $voluntarioUser->id,
+                        'fecha_visita' => now(),
+                        'tipo_visita' => 'Atención médica',
+                        'estado_emocional' => 'Ansioso',
+                        'estado_fisico' => 'Crítico',
+                        'observaciones' => 'Emergencia IoT: ' . implode(', ', $motivo),
+                        'emergencia' => true,
+                    ]);
+
+                    $usuariosNotificar = User::whereIn('role', [
+                        User::ROLES['SUPER_ADMIN'],
+                        User::ROLES['ADMIN_GORE'],
+                        User::ROLES['ADMIN_HOSPITAL'],
+                        User::ROLES['MEDICO'],
+                        User::ROLES['VOLUNTARIO'],
+                    ])->get();
+
+                    if ($usuariosNotificar->isNotEmpty()) {
+                        Notification::send($usuariosNotificar, new NuevaEmergencia($visita));
+                    }
+                }
 
                 return response()->json([
                     'success' => true,
@@ -181,7 +197,7 @@ class IoTController extends Controller
                     'mensaje' => 'Alerta de emergencia registrada',
                     'motivos' => $motivo,
                     'paciente' => $paciente->nombres . ' ' . $paciente->apellidos,
-                    'visita_id' => $visita->id
+                    'visita_id' => $visita?->id
                 ], 201);
             }
 
@@ -226,17 +242,15 @@ class IoTController extends Controller
                 'accel_z' => 'nullable|numeric'
             ]);
             
-            // Buscar el paciente por DNI o código
-            $paciente = AdultoMayor::where('dni', $request->paciente_id)
-                ->orWhere('codigo', $request->paciente_id)
-                ->first();
+            // Buscar el paciente por DNI, dispositivo_id o ID
+            $paciente = $this->buscarPaciente($request->paciente_id);
             
             if (!$paciente) {
                 return response()->json(['error' => 'Paciente no encontrado'], 404);
             }
             
             // Actualizar los datos del paciente
-            $paciente->ultima_lectura_iot = json_encode([
+            $paciente->ultima_lectura_iot = [
                 'temperatura' => $request->temperatura,
                 'humedad' => $request->humedad,
                 'distancia' => $request->distancia,
@@ -248,14 +262,13 @@ class IoTController extends Controller
                     'z' => $request->accel_z
                 ],
                 'timestamp' => now()->toISOString()
-            ]);
+            ];
             $paciente->ultimo_contacto_iot = now();
             $paciente->save();
             
             // Registrar en activity_logs
             ActivityLog::create([
                 'user_id' => null,
-                'adulto_mayor_id' => $paciente->id,
                 'accion' => 'LECTURA_SENSORES',
                 'modulo' => 'IoT',
                 'descripcion' => json_encode([
@@ -326,22 +339,22 @@ class IoTController extends Controller
     public function alertasRecientes()
     {
         $alertas = ActivityLog::where('accion', 'EMERGENCIA_IOT')
-            ->with('adultoMayor')
             ->orderBy('created_at', 'desc')
             ->limit(20)
             ->get()
             ->map(function($log) {
-                $detalles = json_decode($log->descripcion, true);
+                $detalles = json_decode($log->descripcion, true) ?: [];
                 $datos = $detalles['datos'] ?? [];
                 $motivo = $detalles['motivo_emergencia'] ?? [];
+                $adulto = isset($detalles['paciente_id']) ? AdultoMayor::find($detalles['paciente_id']) : null;
                 
                 return [
                     'id' => $log->id,
-                    'tipo_alerta' => $datos['sos'] ?? false ? 'SOS' : ($datos['caida'] ?? false ? 'CAÍDA' : ($detalles['tipo_alerta'] ?? 'SENSOR')),
+                    'tipo_alerta' => ($datos['sos'] ?? false) ? 'SOS' : (($datos['caida'] ?? false) ? 'CAÍDA' : ($detalles['tipo_alerta'] ?? 'SENSOR')),
                     'fuerza_g' => $datos['fuerza_g'] ?? $detalles['fuerza_g'] ?? 0,
                     'motivos' => $motivo,
-                    'paciente' => $log->adultoMayor ? $log->adultoMayor->nombres . ' ' . $log->adultoMayor->apellidos : 'Desconocido',
-                    'dispositivo_id' => $log->adultoMayor ? ($log->adultoMayor->codigo ?? $log->adultoMayor->id) : 'N/A',
+                    'paciente' => $adulto ? $adulto->nombres . ' ' . $adulto->apellidos : ($detalles['paciente_nombre'] ?? 'Desconocido'),
+                    'dispositivo_id' => $adulto ? ($adulto->dispositivo_id ?? $adulto->id) : 'N/A',
                     'timestamp' => $log->created_at,
                     'es_nueva' => $log->created_at > now()->subMinutes(1)
                 ];
@@ -355,8 +368,7 @@ class IoTController extends Controller
      */
     public function pacientesConDispositivos()
     {
-        $pacientes = AdultoMayor::whereNotNull('codigo')
-            ->orWhereNotNull('dispositivo_id')
+        $pacientes = AdultoMayor::whereNotNull('dispositivo_id')
             ->orderBy('created_at', 'desc')
             ->get();
         
@@ -444,14 +456,56 @@ class IoTController extends Controller
      */
     public function mostrarPaciente($id)
     {
-        $paciente = AdultoMayor::findOrFail($id);
+        $paciente = $this->buscarPaciente($id);
+        if (!$paciente) {
+            abort(404);
+        }
+
         $alertas = ActivityLog::where('accion', 'EMERGENCIA_IOT')
-            ->where('adulto_mayor_id', $paciente->id)
             ->latest()
+            ->take(50)
+            ->get()
+            ->filter(function ($log) use ($paciente) {
+                $detalles = json_decode($log->descripcion, true);
+                return isset($detalles['paciente_id']) && (int) $detalles['paciente_id'] === (int) $paciente->id;
+            })
             ->take(10)
-            ->get();
+            ->values();
         
         return view('iot.paciente', compact('paciente', 'alertas'));
+    }
+
+    /**
+     * Exportar alertas y dispositivos IoT en CSV (compatible con Excel)
+     */
+    public function exportarExcel()
+    {
+        $fileName = 'reporte_iot_' . date('Y-m-d_H-i') . '.csv';
+        $alertas = ActivityLog::where('accion', 'EMERGENCIA_IOT')
+            ->latest()
+            ->limit(500)
+            ->get();
+
+        return response()->streamDownload(function () use ($alertas) {
+            $file = fopen('php://output', 'w');
+            fputs($file, "\xEF\xBB\xBF");
+            fputcsv($file, ['ID', 'Fecha', 'Paciente', 'Tipo Alerta', 'Fuerza G', 'Motivos'], ';');
+
+            foreach ($alertas as $alerta) {
+                $detalles = json_decode($alerta->descripcion, true) ?: [];
+                $datos = $detalles['datos'] ?? [];
+                $tipo = ($datos['sos'] ?? false) ? 'SOS' : (($datos['caida'] ?? false) ? 'CAÍDA' : ($detalles['tipo_alerta'] ?? 'SENSOR'));
+                fputcsv($file, [
+                    $alerta->id,
+                    $alerta->created_at?->format('d/m/Y H:i:s'),
+                    $detalles['paciente_nombre'] ?? 'Desconocido',
+                    $tipo,
+                    $datos['fuerza_g'] ?? $detalles['fuerza_g'] ?? 0,
+                    implode(', ', $detalles['motivo_emergencia'] ?? []),
+                ], ';');
+            }
+            fclose($file);
+        }, $fileName, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     /**
@@ -459,9 +513,7 @@ class IoTController extends Controller
      */
     public function dashboard()
     {
-        $totalDispositivos = AdultoMayor::whereNotNull('codigo')
-            ->orWhereNotNull('dispositivo_id')
-            ->count();
+        $totalDispositivos = AdultoMayor::whereNotNull('dispositivo_id')->count();
         $alertasHoy = ActivityLog::where('accion', 'EMERGENCIA_IOT')
             ->whereDate('created_at', today())->count();
         $alertasTotales = ActivityLog::where('accion', 'EMERGENCIA_IOT')->count();

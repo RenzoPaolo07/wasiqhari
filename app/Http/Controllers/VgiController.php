@@ -27,48 +27,25 @@ class VgiController extends Controller
     // Guarda una NUEVA evaluación
     public function store(Request $request, $adultoId)
     {
-        // 1. ACTUALIZAR DATOS DEL ADULTO MAYOR (Opcional, pero recomendado)
-        // Si cambiaste algo en "Datos Personales", actualizamos la ficha del abuelito
+        // 1. ACTUALIZAR DATOS DEL ADULTO MAYOR (solo columnas válidas en adultos_mayores)
         $adulto = AdultoMayor::findOrFail($adultoId);
-        $adulto->update($request->only([
-            'fecha_nacimiento', 
-            'lugar_nacimiento', 
-            'grupo_sanguineo', 
-            'religion', 
-            'ocupacion', 
-            'telefonos_referencia', 
-            'grado_instruccion', // Asegúrate que tu tabla adultos tenga estos campos
-            'estado_civil',
-            'anios_estudio',      // <--- Agregado
-            'vive_con',           // <--- Agregado (El del error actual)
-            'visitas_familiares', // <--- Agregado
-            'actividades_sociales'// <--- Agregado
-        ]));
+        if ($request->filled('fecha_nacimiento')) {
+            $adulto->update($request->only(['fecha_nacimiento']));
+        }
 
         // 2. PREPARAR DATOS PARA VGI (Limpieza)
         // Quitamos todo lo que NO pertenece a la tabla 'vgi_evaluaciones'
         $data = $request->except([
-            '_token', 
-            'generate_pdf', 
-            'minicog_reloj_imagen', 
-            // Datos que no existen en la tabla vgi_evaluaciones
-            'url', // <--- ¡AGREGA ESTO AQUÍ! (Esto es lo que falla)
-            'hora_evaluacion', 
+            '_token',
+            'generate_pdf',
+            'minicog_reloj_imagen',
+            'url',
             'fecha_nacimiento',
-            'lugar_nacimiento',
-            'grupo_sanguineo',
-            'procedencia',       // Ojo con este
-            'religion',
-            'ocupacion',
-            'telefonos_referencia',
-            'grado_instruccion',
-            'anios_estudio',
-            'estado_civil',
-            'vive_con',           // <--- El culpable actual
+            'vive_con',
             'visitas_familiares',
             'actividades_sociales',
-            'nombres', 
-            'apellidos', 
+            'nombres',
+            'apellidos',
             'dni'
         ]);
         

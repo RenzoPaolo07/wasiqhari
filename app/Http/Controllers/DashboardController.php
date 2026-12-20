@@ -147,6 +147,19 @@ class DashboardController extends Controller
     {
         return response()->json($adulto);
     }
+
+    public function editAdulto(Request $request, AdultoMayor $adulto)
+    {
+        if ($request->expectsJson()) {
+            return response()->json($adulto);
+        }
+
+        return view('dashboard.adultos_edit', [
+            'title' => 'Editar Adulto Mayor - WasiQhari',
+            'page' => 'adultos',
+            'adulto' => $adulto,
+        ]);
+    }
     
     public function update(Request $request, AdultoMayor $adulto)
     {
@@ -241,6 +254,19 @@ class DashboardController extends Controller
             'voluntarios' => $voluntarios
         ]);
     }
+
+    public function createVisita()
+    {
+        $adultos = AdultoMayor::all(['id', 'nombres', 'apellidos']);
+        $voluntarios = Voluntario::with('user')->get();
+
+        return view('dashboard.visitas_create', [
+            'title' => 'Registrar Visita - WasiQhari',
+            'page' => 'visitas',
+            'adultos' => $adultos,
+            'voluntarios' => $voluntarios,
+        ]);
+    }
     
     public function storeVisita(Request $request)
     {
@@ -267,8 +293,6 @@ class DashboardController extends Controller
 
         $visita = Visita::create($data);
 
-        $visita = Visita::create($data);
-
         // --- CÓDIGO IA (TEXTO + FOTO) ---
         try {
             $visita->load('adultoMayor'); 
@@ -285,10 +309,6 @@ class DashboardController extends Controller
             // Silencioso para no detener al usuario
         }
         // --- FIN CÓDIGO IA ---
-
-        ActivityLog::registrar('Crear', 'Visitas', "Registró visita ID #{$visita->id}");
-
-        ActivityLog::registrar('Crear', 'Visitas', "Registró visita ID #{$visita->id}");
 
         ActivityLog::registrar('Crear', 'Visitas', "Registró visita ID #{$visita->id}");
 
@@ -428,6 +448,100 @@ class DashboardController extends Controller
             'title' => 'Config',
             'page' => 'settings'
         ]);
+    }
+
+    // --- DASHBOARDS Y ACCIONES POR ROL ---
+    public function cianDashboard()
+    {
+        $user = auth()->user();
+        $distrito = $user->distrito;
+
+        $adultosQuery = AdultoMayor::query();
+        if ($distrito) {
+            $adultosQuery->where('distrito', $distrito);
+        }
+
+        $ultimasVisitas = Visita::with(['adultoMayor', 'voluntario.user'])
+            ->when($distrito, fn($q) => $q->whereHas('adultoMayor', fn($aq) => $aq->where('distrito', $distrito)))
+            ->latest('fecha_visita')
+            ->take(5)
+            ->get();
+
+        $adultosParaMapa = (clone $adultosQuery)->whereNotNull('lat')->whereNotNull('lon')
+            ->get(['nombres', 'apellidos', 'lat', 'lon', 'nivel_riesgo']);
+
+        $saludData = (clone $adultosQuery)->select('estado_salud', DB::raw('count(*) as total'))
+            ->groupBy('estado_salud')
+            ->pluck('total', 'estado_salud');
+
+        $actividadesData = (clone $adultosQuery)->select('actividad_calle', DB::raw('count(*) as total'))
+            ->groupBy('actividad_calle')
+            ->pluck('total', 'actividad_calle');
+
+        $distribucionDistritos = (clone $adultosQuery)->select('distrito', DB::raw('count(*) as cantidad'))
+            ->whereNotNull('distrito')->where('distrito', '!=', '')
+            ->groupBy('distrito')->orderBy('cantidad', 'desc')->get();
+
+        $stats = [
+            'total_adultos' => (clone $adultosQuery)->count(),
+            'total_voluntarios' => Voluntario::when($distrito, fn($q) => $q->where('distrito', $distrito))->count(),
+            'total_visitas' => Visita::when($distrito, fn($q) => $q->whereHas('adultoMayor', fn($aq) => $aq->where('distrito', $distrito)))->count(),
+            'adultos_criticos' => (clone $adultosQuery)->where('nivel_riesgo', 'Alto')->count(),
+            'ultimas_visitas' => $ultimasVisitas,
+            'distribucion_distritos' => $distribucionDistritos,
+        ];
+
+        return view('dashboard.index', [
+            'title' => 'Dashboard CIAN - WasiQhari',
+            'page' => 'dashboard',
+            'stats' => $stats,
+            'adultosParaMapa' => $adultosParaMapa,
+            'saludData' => $saludData,
+            'actividadesData' => $actividadesData,
+        ]);
+    }
+
+    public function voluntarioDashboard()
+    {
+        return $this->index();
+    }
+
+    public function usuarioDashboard()
+    {
+        return $this->index();
+    }
+
+    public function storeIncidente(Request $request)
+    {
+        $validated = $request->validate([
+            'adulto_id' => 'required|exists:adultos_mayores,id',
+            'observaciones' => 'required|string|max:1000',
+            'tipo_visita' => 'nullable|in:Acompañamiento,Entrega de alimentos,Atención médica,Apoyo emocional,Otro',
+            'estado_emocional' => 'nullable|in:Estable,Triste,Ansioso,Eufórico,Deprimido',
+            'estado_fisico' => 'nullable|in:Bueno,Regular,Malo,Crítico',
+        ]);
+
+        $user = auth()->user();
+        $voluntario = Voluntario::where('user_id', $user->id)->first();
+
+        $visita = Visita::create([
+            'adulto_id' => $validated['adulto_id'],
+            'voluntario_id' => $voluntario?->user_id ?? $user->id,
+            'fecha_visita' => now(),
+            'tipo_visita' => $validated['tipo_visita'] ?? 'Atención médica',
+            'estado_emocional' => $validated['estado_emocional'] ?? 'Ansioso',
+            'estado_fisico' => $validated['estado_fisico'] ?? 'Crítico',
+            'observaciones' => $validated['observaciones'],
+            'emergencia' => true,
+        ]);
+
+        ActivityLog::registrar('Crear', 'Incidencias', "Reportó incidencia #{$visita->id} para adulto #{$validated['adulto_id']}");
+
+        if ($request->expectsJson()) {
+            return response()->json(['success' => true, 'visita' => $visita], 201);
+        }
+
+        return redirect()->route('voluntario.visitas')->with('success', 'Incidencia registrada con éxito.');
     }
 
     // --- GESTIÓN DE INVENTARIO ---
