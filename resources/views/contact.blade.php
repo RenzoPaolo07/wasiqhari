@@ -117,6 +117,21 @@
                     <form class="contact-form" id="contactForm" action="{{ route('contact.submit') }}" method="POST">
                         @csrf
                         <h3>Envíanos un Mensaje</h3>
+
+                        @if(session('success'))
+                            <div class="alert alert-success" style="margin-bottom: 15px; padding: 12px; border-radius: 8px; background: #e8f5e9; color: #2e7d32;">
+                                {{ session('success') }}
+                            </div>
+                        @endif
+                        @if($errors->any())
+                            <div class="alert alert-danger" style="margin-bottom: 15px; padding: 12px; border-radius: 8px; background: #ffebee; color: #c62828;">
+                                <ul style="margin: 0; padding-left: 18px;">
+                                    @foreach($errors->all() as $error)
+                                        <li>{{ $error }}</li>
+                                    @endforeach
+                                </ul>
+                            </div>
+                        @endif
                         
                         <div class="form-group">
                             <label for="name">Nombre Completo *</label>
@@ -323,20 +338,40 @@
         });
     });
 
-    // Form Submission
-    document.getElementById('contactForm')?.addEventListener('submit', function(e) {
+    // Form Submission (envío real al backend)
+    document.getElementById('contactForm')?.addEventListener('submit', async function(e) {
         e.preventDefault();
-        
-        // Simular envío del formulario
-        Swal.fire({
-            title: '¡Mensaje Enviado!',
-            text: 'Hemos recibido tu mensaje. Te contactaremos dentro de 24 horas.',
-            icon: 'success',
-            confirmButtonText: 'Entendido'
-        });
-        
-        // Limpiar formulario
-        this.reset();
+        const form = this;
+        const formData = new FormData(form);
+
+        try {
+            const response = await fetch(form.action, {
+                method: 'POST',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': form.querySelector('input[name="_token"]').value,
+                },
+                body: formData
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                const firstError = data.errors ? Object.values(data.errors)[0][0] : (data.message || 'Revisa los datos ingresados.');
+                Swal.fire({ title: 'Error', text: firstError, icon: 'error' });
+                return;
+            }
+
+            Swal.fire({
+                title: '¡Mensaje Enviado!',
+                text: data.message || 'Hemos recibido tu mensaje. Te contactaremos pronto.',
+                icon: 'success',
+                confirmButtonText: 'Entendido'
+            });
+            form.reset();
+        } catch (err) {
+            form.submit();
+        }
     });
     </script>
 

@@ -341,22 +341,21 @@ class User extends Authenticatable
             return true;
         }
 
-        if ($this->isAdminHospital() || $this->isMedico()) {
+        if ($this->isAdminHospital() || $this->isMedico() || $this->isVoluntario()) {
             return true;
         }
 
-        if ($this->isTrabajadoraSocial()) {
-            $adult = AdultoMayor::find($adultId);
-            return $adult && ($adult->distrito === $this->distrito || !$this->distrito);
+        $adult = AdultoMayor::find($adultId);
+        if (!$adult) {
+            return false;
         }
 
-        if ($this->isResponsableCIAN()) {
-            $adult = AdultoMayor::find($adultId);
-            return $adult && $adult->distrito === $this->distrito;
+        if ($this->isTrabajadoraSocial() || $this->isResponsableCIAN()) {
+            return !$this->distrito || strcasecmp((string) $adult->distrito, (string) $this->distrito) === 0;
         }
 
-        if ($this->isVoluntario() || $this->isUsuario()) {
-            return true;
+        if ($this->isUsuario()) {
+            return $adult->user_id === null || (int) $adult->user_id === (int) $this->id;
         }
 
         return false;
@@ -372,9 +371,9 @@ class User extends Authenticatable
             return true;
         }
 
-        if ($this->isTrabajadoraSocial()) {
+        if ($this->isTrabajadoraSocial() || $this->isResponsableCIAN()) {
             $adult = AdultoMayor::find($adultId);
-            return $adult && ($adult->distrito === $this->distrito || !$this->distrito);
+            return $adult && (!$this->distrito || strcasecmp((string) $adult->distrito, (string) $this->distrito) === 0);
         }
 
         return false;

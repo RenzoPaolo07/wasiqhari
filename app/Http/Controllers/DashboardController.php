@@ -80,16 +80,9 @@ class DashboardController extends Controller
     // --- GESTIÓN DE ADULTOS ---
     public function adultos(Request $request)
     {
-        $query = AdultoMayor::search($request->search)->latest('fecha_registro');
-
-        if ($request->has('search') && $request->search != '') {
-            $search = $request->search;
-            $query->where(function($q) use ($search) {
-                $q->where('nombres', 'like', "%$search%")
-                  ->orWhere('apellidos', 'like', "%$search%")
-                  ->orWhere('dni', 'like', "%$search%");
-            });
-        }
+        $query = AdultoMayor::visibleTo(auth()->user())
+            ->search($request->search)
+            ->latest('fecha_registro');
 
         if ($request->has('riesgo') && $request->riesgo != '') {
             $query->where('nivel_riesgo', $request->riesgo);
@@ -115,18 +108,25 @@ class DashboardController extends Controller
             'nombres' => 'required|string|max:100',
             'apellidos' => 'required|string|max:100',
             'dni' => 'nullable|string|max:8|unique:adultos_mayores,dni',
-            'sexo' => 'required',
-            'fecha_nacimiento' => 'required',
-            'edad' => 'required',
-            'distrito' => 'required',
-            'zona_ubicacion' => 'required',
-            'lee_escribe' => 'required',
-            'nivel_estudio' => 'required',
-            'apoyo_familiar' => 'required',
-            'estado_abandono' => 'required',
-            'estado_salud' => 'required',
-            'actividad_calle' => 'required',
-            'nivel_riesgo' => 'required'
+            'sexo' => 'required|string|max:20',
+            'fecha_nacimiento' => 'required|date',
+            'edad' => 'required|integer|min:0|max:130',
+            'distrito' => 'required|string|max:100',
+            'zona_ubicacion' => 'required|string|max:100',
+            'direccion' => 'nullable|string|max:255',
+            'telefono' => 'nullable|string|max:30',
+            'lee_escribe' => 'required|string|max:20',
+            'nivel_estudio' => 'required|string|max:50',
+            'apoyo_familiar' => 'required|string|max:50',
+            'estado_abandono' => 'required|string|max:50',
+            'estado_salud' => 'required|string|max:50',
+            'actividad_calle' => 'required|string|max:100',
+            'nivel_riesgo' => 'required|string|max:20',
+            'necesidades' => 'nullable|string',
+            'observaciones' => 'nullable|string',
+            'lat' => 'nullable|numeric',
+            'lon' => 'nullable|numeric',
+            'dispositivo_id' => 'nullable|string|max:100|unique:adultos_mayores,dispositivo_id',
         ]);
 
         if ($validator->fails()) {
@@ -136,7 +136,15 @@ class DashboardController extends Controller
                 ->with('error_form', 'Error al guardar.');
         }
 
-        $adulto = AdultoMayor::create($request->all());
+        $data = $validator->validated();
+        $user = auth()->user();
+        if (($user->isTrabajadoraSocial() || $user->isResponsableCIAN()) && !empty($user->distrito)) {
+            if (strcasecmp($data['distrito'], $user->distrito) !== 0) {
+                abort(403, 'Solo puedes registrar beneficiarios en tu distrito asignado.');
+            }
+        }
+
+        $adulto = AdultoMayor::create($data);
         
         ActivityLog::registrar('Crear', 'Adultos', "Registró al beneficiario {$adulto->nombres} {$adulto->apellidos}");
 
@@ -145,11 +153,19 @@ class DashboardController extends Controller
     
     public function show(AdultoMayor $adulto)
     {
+        if (!auth()->user()->canAccessAdult($adulto->id)) {
+            abort(403, 'No tienes permiso para ver este registro.');
+        }
+
         return response()->json($adulto);
     }
 
     public function editAdulto(Request $request, AdultoMayor $adulto)
     {
+        if (!auth()->user()->canEditAdult($adulto->id)) {
+            abort(403, 'No tienes permiso para editar este registro.');
+        }
+
         if ($request->expectsJson()) {
             return response()->json($adulto);
         }
@@ -163,7 +179,37 @@ class DashboardController extends Controller
     
     public function update(Request $request, AdultoMayor $adulto)
     {
-        $adulto->update($request->all());
+        if (!auth()->user()->canEditAdult($adulto->id)) {
+            abort(403, 'No tienes permiso para actualizar este registro.');
+        }
+
+        $validated = $request->validate([
+            'fecha_registro' => 'sometimes|required|date',
+            'nombres' => 'sometimes|required|string|max:100',
+            'apellidos' => 'sometimes|required|string|max:100',
+            'dni' => ['nullable', 'string', 'max:8', Rule::unique('adultos_mayores', 'dni')->ignore($adulto->id)],
+            'sexo' => 'sometimes|required|string|max:20',
+            'fecha_nacimiento' => 'sometimes|required|date',
+            'edad' => 'sometimes|required|integer|min:0|max:130',
+            'distrito' => 'sometimes|required|string|max:100',
+            'zona_ubicacion' => 'sometimes|nullable|string|max:100',
+            'direccion' => 'nullable|string|max:255',
+            'telefono' => 'nullable|string|max:30',
+            'lee_escribe' => 'sometimes|nullable|string|max:20',
+            'nivel_estudio' => 'sometimes|nullable|string|max:50',
+            'apoyo_familiar' => 'sometimes|nullable|string|max:50',
+            'estado_abandono' => 'sometimes|nullable|string|max:50',
+            'estado_salud' => 'sometimes|required|string|max:50',
+            'actividad_calle' => 'sometimes|nullable|string|max:100',
+            'nivel_riesgo' => 'sometimes|required|string|max:20',
+            'necesidades' => 'nullable|string',
+            'observaciones' => 'nullable|string',
+            'lat' => 'nullable|numeric',
+            'lon' => 'nullable|numeric',
+            'dispositivo_id' => ['nullable', 'string', 'max:100', Rule::unique('adultos_mayores', 'dispositivo_id')->ignore($adulto->id)],
+        ]);
+
+        $adulto->update($validated);
         
         ActivityLog::registrar('Actualizar', 'Adultos', "Actualizó datos de {$adulto->nombres} {$adulto->apellidos}");
         
@@ -172,6 +218,10 @@ class DashboardController extends Controller
     
     public function destroy(AdultoMayor $adulto)
     {
+        if (!auth()->user()->canDeleteAdult($adulto->id)) {
+            abort(403, 'No tienes permiso para eliminar este registro.');
+        }
+
         $nombre = $adulto->nombres . ' ' . $adulto->apellidos;
         $adulto->delete();
         
@@ -214,12 +264,25 @@ class DashboardController extends Controller
     
     public function updateVoluntario(Request $request, Voluntario $voluntario)
     {
-        $voluntario->user->update([
-            'name' => $request->name,
-            'email' => $request->email
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => ['required', 'email', Rule::unique('users', 'email')->ignore($voluntario->user_id)],
+            'telefono' => 'nullable|string|max:30',
+            'direccion' => 'nullable|string|max:255',
+            'distrito' => 'nullable|string|max:100',
+            'habilidades' => 'nullable|string',
+            'disponibilidad' => 'nullable|string|max:100',
+            'zona_cobertura' => 'nullable|string|max:255',
+            'estado' => 'nullable|in:Activo,Inactivo,Suspendido,Pendiente',
         ]);
-        
-        $voluntario->update($request->except(['name', 'email']));
+
+        $voluntario->user->update([
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+        ]);
+
+        unset($validated['name'], $validated['email']);
+        $voluntario->update($validated);
         
         ActivityLog::registrar('Actualizar', 'Voluntarios', "Actualizó perfil de {$voluntario->user->name}");
         
@@ -239,11 +302,13 @@ class DashboardController extends Controller
     // --- GESTIÓN DE VISITAS ---
     public function visitas()
     {
+        $user = auth()->user();
         $visitas = Visita::with(['adultoMayor', 'voluntario.user'])
+            ->whereHas('adultoMayor', fn($q) => $q->visibleTo($user))
             ->latest('fecha_visita')
             ->paginate(10);
             
-        $adultos = AdultoMayor::all(['id', 'nombres', 'apellidos']);
+        $adultos = AdultoMayor::visibleTo($user)->get(['id', 'nombres', 'apellidos']);
         $voluntarios = Voluntario::with('user')->get();
         
         return view('dashboard.visitas', [
@@ -257,7 +322,7 @@ class DashboardController extends Controller
 
     public function createVisita()
     {
-        $adultos = AdultoMayor::all(['id', 'nombres', 'apellidos']);
+        $adultos = AdultoMayor::visibleTo(auth()->user())->get(['id', 'nombres', 'apellidos']);
         $voluntarios = Voluntario::with('user')->get();
 
         return view('dashboard.visitas_create', [
@@ -274,6 +339,12 @@ class DashboardController extends Controller
             'adulto_id' => 'required|exists:adultos_mayores,id',
             'voluntario_id' => 'required|exists:voluntarios,id',
             'fecha_visita' => 'required|date',
+            'tipo_visita' => 'nullable|in:Acompañamiento,Entrega de alimentos,Atención médica,Apoyo emocional,Otro',
+            'observaciones' => 'nullable|string',
+            'estado_emocional' => 'nullable|in:Estable,Triste,Ansioso,Eufórico,Deprimido',
+            'estado_fisico' => 'nullable|in:Bueno,Regular,Malo,Crítico,Critico',
+            'necesidades_detectadas' => 'nullable|string',
+            'emergencia' => 'nullable|boolean',
             'foto_evidencia' => 'nullable|image|mimes:jpeg,png,jpg|max:2048'
         ]);
 
@@ -284,7 +355,15 @@ class DashboardController extends Controller
                 ->with('error_form', 'Error al guardar.');
         }
 
-        $data = $request->all();
+        if (!auth()->user()->canAccessAdult($request->adulto_id)) {
+            abort(403, 'No tienes permiso para registrar visitas para este adulto mayor.');
+        }
+
+        $data = $validator->validated();
+        if (($data['estado_fisico'] ?? null) === 'Critico') {
+            $data['estado_fisico'] = 'Crítico';
+        }
+        $data['emergencia'] = (bool) ($data['emergencia'] ?? false);
 
         if ($request->hasFile('foto_evidencia')) {
             $path = $request->file('foto_evidencia')->store('evidencias', 'public');
@@ -325,6 +404,10 @@ class DashboardController extends Controller
     
     public function showVisita(Visita $visita)
     {
+        if (!auth()->user()->canAccessAdult($visita->adulto_id)) {
+            abort(403, 'No tienes permiso para ver esta visita.');
+        }
+
         $visita->load(['adultoMayor', 'voluntario.user', 'comentarios.user']);
         
         if ($visita->foto_evidencia) {
@@ -336,7 +419,26 @@ class DashboardController extends Controller
 
     public function updateVisita(Request $request, Visita $visita)
     {
-        $data = $request->all();
+        if (!auth()->user()->canAccessAdult($visita->adulto_id)) {
+            abort(403, 'No tienes permiso para actualizar esta visita.');
+        }
+
+        $data = $request->validate([
+            'adulto_id' => 'sometimes|required|exists:adultos_mayores,id',
+            'voluntario_id' => 'sometimes|required|exists:voluntarios,id',
+            'fecha_visita' => 'sometimes|required|date',
+            'tipo_visita' => 'nullable|in:Acompañamiento,Entrega de alimentos,Atención médica,Apoyo emocional,Otro',
+            'observaciones' => 'nullable|string',
+            'estado_emocional' => 'nullable|in:Estable,Triste,Ansioso,Eufórico,Deprimido',
+            'estado_fisico' => 'nullable|in:Bueno,Regular,Malo,Crítico,Critico',
+            'necesidades_detectadas' => 'nullable|string',
+            'emergencia' => 'nullable|boolean',
+            'foto_evidencia' => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
+        ]);
+
+        if (($data['estado_fisico'] ?? null) === 'Critico') {
+            $data['estado_fisico'] = 'Crítico';
+        }
         
         if ($request->hasFile('foto_evidencia')) {
             if ($visita->foto_evidencia) {
@@ -354,6 +456,10 @@ class DashboardController extends Controller
 
     public function destroyVisita(Visita $visita)
     {
+        if (!auth()->user()->canAccessAdult($visita->adulto_id)) {
+            abort(403, 'No tienes permiso para eliminar esta visita.');
+        }
+
         if ($visita->foto_evidencia) {
             Storage::disk('public')->delete($visita->foto_evidencia);
         }
@@ -367,6 +473,10 @@ class DashboardController extends Controller
 
     public function storeComentario(Request $request, Visita $visita)
     {
+        if (!auth()->user()->canAccessAdult($visita->adulto_id)) {
+            abort(403, 'No tienes permiso para comentar en esta visita.');
+        }
+
         $request->validate([
             'contenido' => 'required|string|max:500'
         ]);
@@ -397,7 +507,9 @@ class DashboardController extends Controller
     
     public function getEventosCalendario()
     {
-        $visitas = Visita::with(['adultoMayor', 'voluntario.user'])->get();
+        $visitas = Visita::with(['adultoMayor', 'voluntario.user'])
+            ->whereHas('adultoMayor', fn($q) => $q->visibleTo(auth()->user()))
+            ->get();
         
         $eventos = $visitas->map(function($visita) {
             $color = $visita->emergencia ? '#e74c3c' : '#3788d8';
@@ -590,9 +702,9 @@ class DashboardController extends Controller
                 ->with('error_form', 'Error al guardar el ítem.');
         }
 
-        $data = $request->all();
+        $data = $validator->validated();
         // Estado automático
-        $data['estado'] = $request->cantidad > 0 ? 'Disponible' : 'Agotado';
+        $data['estado'] = $data['cantidad'] > 0 ? 'Disponible' : 'Agotado';
 
         $item = \App\Models\Inventario::create($data);
 
@@ -609,13 +721,16 @@ class DashboardController extends Controller
 
     public function updateInventario(Request $request, \App\Models\Inventario $item)
     {
-        $request->validate([
+        $data = $request->validate([
             'nombre' => 'required|string|max:255',
+            'categoria' => 'sometimes|required|in:Alimentos,Medicinas,Ropa,Equipamiento,Otros',
             'cantidad' => 'required|integer|min:0',
+            'unidad' => 'sometimes|required|string|max:50',
+            'fecha_vencimiento' => 'nullable|date',
+            'descripcion' => 'nullable|string',
         ]);
 
-        $data = $request->all();
-        $data['estado'] = $request->cantidad > 0 ? 'Disponible' : 'Agotado';
+        $data['estado'] = $data['cantidad'] > 0 ? 'Disponible' : 'Agotado';
         
         $item->update($data);
 
@@ -638,6 +753,10 @@ class DashboardController extends Controller
     // --- EXPEDIENTE EVOLUTIVO (CONECTADO A VGI REAL) ---
     public function evolucionAdulto(AdultoMayor $adulto)
     {
+        if (!auth()->user()->canAccessAdult($adulto->id)) {
+            abort(403, 'No tienes permiso para acceder a este expediente.');
+        }
+
         // 1. Obtener evaluaciones VGI ordenadas por fecha (para el gráfico)
         // Usamos VgiEvaluacion en lugar de Visita para tener los datos médicos exactos
         $evaluaciones = VgiEvaluacion::where('adulto_mayor_id', $adulto->id)

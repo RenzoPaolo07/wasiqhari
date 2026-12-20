@@ -6,6 +6,7 @@ use App\Models\AdultoMayor;
 use App\Models\VgiEvaluacion;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage; // <--- 1. IMPORTANTE PARA SUBIR FOTOS
 use Barryvdh\DomPDF\Facade\Pdf;
 
@@ -15,6 +16,9 @@ class VgiController extends Controller
     public function show($adultoId)
     {
         $adulto = AdultoMayor::findOrFail($adultoId);
+        if (!Auth::user()->canAccessAdult($adulto->id)) {
+            abort(403, 'No tienes permiso para ver esta historia clínica.');
+        }
         
         // Buscamos la última evaluación VGI realizada
         $vgi = VgiEvaluacion::where('adulto_mayor_id', $adultoId)
@@ -29,25 +33,19 @@ class VgiController extends Controller
     {
         // 1. ACTUALIZAR DATOS DEL ADULTO MAYOR (solo columnas válidas en adultos_mayores)
         $adulto = AdultoMayor::findOrFail($adultoId);
+        if (!Auth::user()->canEditAdult($adulto->id)) {
+            abort(403, 'No tienes permiso para modificar esta historia clínica.');
+        }
         if ($request->filled('fecha_nacimiento')) {
             $adulto->update($request->only(['fecha_nacimiento']));
         }
 
-        // 2. PREPARAR DATOS PARA VGI (Limpieza)
-        // Quitamos todo lo que NO pertenece a la tabla 'vgi_evaluaciones'
-        $data = $request->except([
-            '_token',
-            'generate_pdf',
-            'minicog_reloj_imagen',
-            'url',
-            'fecha_nacimiento',
-            'vive_con',
-            'visitas_familiares',
-            'actividades_sociales',
-            'nombres',
-            'apellidos',
-            'dni'
-        ]);
+        // 2. PREPARAR DATOS PARA VGI (solo columnas existentes en vgi_evaluaciones)
+        $allowedColumns = array_diff(
+            Schema::getColumnListing('vgi_evaluaciones'),
+            ['id', 'created_at', 'updated_at', 'adulto_mayor_id', 'user_id', 'minicog_reloj_imagen']
+        );
+        $data = $request->only($allowedColumns);
         
         // 3. Definir campos numéricos que deben ser 0 si vienen vacíos
         $camposNumericos = [

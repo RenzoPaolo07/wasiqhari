@@ -887,6 +887,10 @@ class ReporteController extends Controller
     
     public function credencialAdulto(AdultoMayor $adulto)
     {
+        if (!Auth::user()->canAccessAdult($adulto->id)) {
+            abort(403, 'No tienes permiso para acceder a esta credencial.');
+        }
+
         $adulto->load('visitas.voluntario.user');
         
         $qrData = json_encode([

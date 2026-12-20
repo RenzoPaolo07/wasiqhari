@@ -141,6 +141,8 @@ class SystemRegressionTest extends TestCase
 
     public function test_iot_endpoints_work_without_codigo_or_activity_log_errors(): void
     {
+        config(['services.iot.token' => 'esp32-secret-token']);
+
         $volUser = $this->createUser('voluntario');
         Voluntario::create([
             'user_id' => $volUser->id,
@@ -150,25 +152,73 @@ class SystemRegressionTest extends TestCase
         ]);
         $adulto = $this->createAdulto(['dni' => '44556677', 'dispositivo_id' => 'ESP32-01']);
 
-        $this->getJson('/api/iot/estado/ESP32-01')
+        // Dispositivos sin token son rechazados
+        $this->getJson('/api/iot/estado/ESP32-01')->assertStatus(401);
+        $this->postJson('/alerta-iot', ['paciente_id' => '44556677'])->assertStatus(401);
+
+        // Dispositivos con token válido funcionan
+        $this->withHeader('X-IOT-TOKEN', 'esp32-secret-token')
+            ->getJson('/api/iot/estado/ESP32-01')
             ->assertStatus(200)
             ->assertJsonPath('success', true);
 
-        $this->postJson('/alerta-iot', [
-            'paciente_id' => '44556677',
-            'tipo_alerta' => 'caida',
-            'caida' => true,
-            'fuerza_g' => 3.2,
-        ])->assertStatus(201)->assertJsonPath('status', 'emergencia');
+        $this->withHeader('X-IOT-TOKEN', 'esp32-secret-token')
+            ->postJson('/alerta-iot', [
+                'paciente_id' => '44556677',
+                'tipo_alerta' => 'caida',
+                'caida' => true,
+                'fuerza_g' => 3.2,
+            ])->assertStatus(201)->assertJsonPath('status', 'emergencia');
 
-        $this->getJson('/api/iot/alertas-recientes')->assertStatus(200);
-        $this->getJson('/api/iot/pacientes')->assertStatus(200);
-        $this->get('/api/iot/exportar-excel')->assertStatus(200);
-        $this->get('/iot/paciente/' . $adulto->id)->assertStatus(200);
+        // Rutas de lectura IoT requieren usuario autenticado
+        $this->getJson('/api/iot/alertas-recientes')->assertStatus(401);
+        $this->getJson('/api/iot/pacientes')->assertStatus(401);
+        $this->get('/iot/paciente/' . $adulto->id)->assertRedirect(route('login'));
+
+        $admin = $this->createUser('super_admin');
+        $this->actingAs($admin)->getJson('/api/iot/alertas-recientes')->assertStatus(200);
+        $this->actingAs($admin)->getJson('/api/iot/pacientes')->assertStatus(200);
+        $this->actingAs($admin)->get('/api/iot/exportar-excel')->assertStatus(200);
+        $this->actingAs($admin)->get('/iot/paciente/' . $adulto->id)->assertStatus(200);
 
         // Auditoria should render even with IoT logs where user_id is null
-        $admin = $this->createUser('super_admin');
         $this->actingAs($admin)->get(route('auditoria'))->assertStatus(200);
+    }
+
+    public function test_district_scoping_and_contact_form_work(): void
+    {
+        $cianCusco = $this->createUser('responsable_cian', 'Cusco');
+        $socialCusco = $this->createUser('trabajadora_social', 'Cusco');
+
+        $adultoCusco = $this->createAdulto(['nombres' => 'AnaCusco', 'distrito' => 'Cusco']);
+        $adultoWanchaq = $this->createAdulto(['nombres' => 'PedroWanchaq', 'distrito' => 'Wanchaq']);
+
+        // Listado solo muestra su distrito
+        $this->actingAs($cianCusco)->get(route('adultos'))
+            ->assertStatus(200)
+            ->assertSee('AnaCusco')
+            ->assertDontSee('PedroWanchaq');
+
+        // Acceso/edición fuera de distrito devuelve 403
+        $this->actingAs($cianCusco)->get(route('cian.casos.show', $adultoCusco->id))->assertStatus(200);
+        $this->actingAs($cianCusco)->get(route('cian.casos.show', $adultoWanchaq->id))->assertStatus(403);
+        $this->actingAs($socialCusco)->put(route('social.adultos.update', $adultoWanchaq->id), [
+            'nombres' => 'Hack',
+        ])->assertStatus(403);
+
+        // Formulario de contacto guarda el mensaje en BD
+        $this->postJson(route('contact.submit'), [
+            'name' => 'Juan Pérez',
+            'email' => 'juan@example.com',
+            'phone' => '984000111',
+            'subject' => 'volunteer',
+            'message' => 'Quiero apoyar como voluntario los fines de semana.',
+        ])->assertStatus(201)->assertJson(['success' => true]);
+
+        $this->assertDatabaseHas('contact_messages', [
+            'email' => 'juan@example.com',
+            'subject' => 'volunteer',
+        ]);
     }
 
     public function test_reportes_and_security_routes_work(): void

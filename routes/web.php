@@ -20,9 +20,11 @@ Route::get('/services', [HomeController::class, 'services'])->name('services');
 Route::get('/contact', [HomeController::class, 'contact'])->name('contact');
 Route::post('/contact', [ContactController::class, 'submit'])->name('contact.submit');
 
-// IoT
-Route::get('/iot/paciente/{id}', [IoTController::class, 'mostrarPaciente'])->name('iot.paciente');
-Route::post('/alerta-iot', [IoTController::class, 'recibirAlerta'])->withoutMiddleware([\App\Http\Middleware\VerifyCsrfToken::class]);
+// IoT (vista protegida + endpoint de dispositivo con token)
+Route::get('/iot/paciente/{id}', [IoTController::class, 'mostrarPaciente'])->middleware('auth')->name('iot.paciente');
+Route::post('/alerta-iot', [IoTController::class, 'recibirAlerta'])
+    ->middleware(['iot.token', 'throttle:60,1'])
+    ->withoutMiddleware([\App\Http\Middleware\VerifyCsrfToken::class]);
 
 // --- RUTAS DE AUTENTICACIÓN ---
 Route::get('/login', [UserController::class, 'login'])->name('login');
@@ -277,14 +279,18 @@ Route::get('/iot-dashboard', function () {
     return view('dashboard.iot-dashboard');
 })->middleware('auth')->name('iot.dashboard');
 
-Route::get('/test-iot', function() {
-    return response()->json(['status' => 'ok', 'message' => 'Web route works!']);
+Route::middleware(['iot.token', 'throttle:60,1'])->group(function () {
+    Route::post('/iot-alerta', [IoTController::class, 'recibirAlerta']);
+    Route::get('/iot-estado/{pacienteId}', [IoTController::class, 'obtenerEstado']);
 });
 
-Route::post('/iot-alerta', [IoTController::class, 'recibirAlerta']);
-Route::get('/iot-estado/{pacienteId}', [IoTController::class, 'obtenerEstado']);
-Route::get('/iot-test', function() {
-    return response()->json(['status' => 'ok', 'message' => 'Test endpoint funciona']);
+Route::middleware('auth')->group(function () {
+    Route::get('/test-iot', function() {
+        return response()->json(['status' => 'ok', 'message' => 'Web route works!']);
+    });
+    Route::get('/iot-test', function() {
+        return response()->json(['status' => 'ok', 'message' => 'Test endpoint funciona']);
+    });
 });
 
 // Ruta de Fallback (Error 404)

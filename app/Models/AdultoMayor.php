@@ -13,6 +13,7 @@ class AdultoMayor extends Model
     protected $table = 'adultos_mayores';
     
     protected $fillable = [
+        'user_id',
         'fecha_registro',
         'dni',
         'apellidos',
@@ -69,6 +70,11 @@ class AdultoMayor extends Model
      * Obtener todas las visitas del adulto mayor
      * (Esto ya estaba bien de la vez pasada)
      */
+    public function user()
+    {
+        return $this->belongsTo(User::class, 'user_id');
+    }
+
     public function visitas()
     {
         return $this->hasMany(Visita::class, 'adulto_id');
@@ -164,6 +170,28 @@ class AdultoMayor extends Model
     /**
      * Scope para búsqueda inteligente
      */
+    public function scopeVisibleTo($query, ?User $user)
+    {
+        if (!$user) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        if ($user->isTrabajadoraSocial() || $user->isResponsableCIAN()) {
+            if (!empty($user->distrito)) {
+                return $query->where('distrito', $user->distrito);
+            }
+            return $query;
+        }
+
+        if ($user->isUsuario()) {
+            return $query->where(function ($q) use ($user) {
+                $q->whereNull('user_id')->orWhere('user_id', $user->id);
+            });
+        }
+
+        return $query;
+    }
+
     public function scopeSearch($query, $term)
     {
         if (!$term) {

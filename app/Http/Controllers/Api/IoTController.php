@@ -368,7 +368,8 @@ class IoTController extends Controller
      */
     public function pacientesConDispositivos()
     {
-        $pacientes = AdultoMayor::whereNotNull('dispositivo_id')
+        $pacientes = AdultoMayor::visibleTo(auth()->user())
+            ->whereNotNull('dispositivo_id')
             ->orderBy('created_at', 'desc')
             ->get();
         
@@ -443,8 +444,8 @@ class IoTController extends Controller
      */
     public function ubicacionesPacientes()
     {
-        // Si no tienes columnas 'lat' y 'lon', usa dirección
-        $pacientes = AdultoMayor::whereNotNull('lat')
+        $pacientes = AdultoMayor::visibleTo(auth()->user())
+            ->whereNotNull('lat')
             ->whereNotNull('lon')
             ->get(['id', 'nombres', 'apellidos', 'dni', 'lat', 'lon', 'nivel_riesgo', 'direccion']);
         
@@ -459,6 +460,10 @@ class IoTController extends Controller
         $paciente = $this->buscarPaciente($id);
         if (!$paciente) {
             abort(404);
+        }
+
+        if (auth()->check() && !auth()->user()->canAccessAdult($paciente->id)) {
+            abort(403, 'No tienes permiso para ver este paciente.');
         }
 
         $alertas = ActivityLog::where('accion', 'EMERGENCIA_IOT')

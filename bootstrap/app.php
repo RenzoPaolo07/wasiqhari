@@ -12,6 +12,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
+        $middleware->statefulApi();
+
         // Excluir CSRF para rutas específicas
         $middleware->validateCsrfTokens(except: [
             'api/*',
@@ -23,6 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'role' => \App\Http\Middleware\RoleMiddleware::class,
             'permission' => \App\Http\Middleware\PermissionMiddleware::class,
+            'iot.token' => \App\Http\Middleware\VerifyIotToken::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

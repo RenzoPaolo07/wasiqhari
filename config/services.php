@@ -35,4 +35,12 @@ return [
         ],
     ],
 
+    'gemini' => [
+        'key' => env('GEMINI_API_KEY'),
+    ],
+
+    'iot' => [
+        'token' => env('IOT_DEVICE_TOKEN'),
+    ],
+
 ];
